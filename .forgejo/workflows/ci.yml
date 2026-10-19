@@ -21,6 +21,7 @@ jobs:
       - run: go test ./...
 
   integration:
+    needs: build-test
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
