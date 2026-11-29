@@ -126,6 +126,11 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 	}
 
 	advice = checks.AdaptToEnvironment(advice, settings, topology, flavor)
+	port, ok := settings.Int("port")
+	if !ok || port == 0 {
+		port = 5432
+	}
+	advice = adaptContainerExposure(advice, host, int(port), pgExposureIDs, "In a container, keep listen_addresses='*': the other containers connect over the network of the container. Do not set it to localhost.")
 	advice, ignored := pgtuner.FilterIgnored(advice, o.Ignore)
 
 	rep := pgtuner.NewReport(conn.Version.String(), advice)
