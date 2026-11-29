@@ -55,7 +55,7 @@ func describeVersion(v string, info *debug.BuildInfo) string {
 		}
 	}
 	parts = append(parts, runtime.Version(), runtime.GOOS+"/"+runtime.GOARCH)
-	return fmt.Sprintf("pgtuner %s (%s)", v, strings.Join(parts, ", "))
+	return fmt.Sprintf("pgtuner %s (%s)\nby Kosken, https://kosken.ai", v, strings.Join(parts, ", "))
 }
 
 func readBuildInfo() *debug.BuildInfo {

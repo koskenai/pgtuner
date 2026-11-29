@@ -1,42 +1,36 @@
-# pgtuner
+<p align="center">
+  <a href="https://kosken.ai"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+    <img alt="pgtuner: tuning advice for PostgreSQL 14 to 18. By Kosken, kosken.ai" src=".github/assets/banner-light.svg" width="100%">
+  </picture></a>
+</p>
 
-pgtuner is a command-line advisor for PostgreSQL 14 to 18. You point it at a
-running server. It reads the settings and the runtime statistics and runs 23
-groups of checks. Then it tells you what to change and why.
+<p align="center">
+  <a href="https://github.com/koskenai/pgtuner/releases"><img alt="Release" src="https://img.shields.io/github/v/release/koskenai/pgtuner?sort=semver&color=b04a22"></a>
+  <a href="https://github.com/koskenai/pgtuner/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/koskenai/pgtuner/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-2a231c"></a>
+  <a href="https://kosken.ai"><img alt="Made by Kosken" src="https://img.shields.io/badge/made%20by-Kosken-e7a07a"></a>
+</p>
 
-- **Findings with a reason.** Each finding has a severity (`ok`, `info`, `todo`,
-  `warn`, `bad`). The message names the setting and its current value and says
-  what to change. A link goes to the PostgreSQL documentation page for it.
-- **A grade.** The report ends with a grade from A to F. You can see at a
-  glance if a server got better or worse.
-- **Where the server sits.** pgtuner shows if the server is a primary, a standby
-  or a cascading standby, which nodes replicate from it, and how far they lag.
-  It shows if Patroni, repmgr, pg_auto_failover or Citus manages the cluster.
-  It shows if the server is a hosted service such as RDS, Cloud SQL, Azure,
-  Neon or AlloyDB. Then it does not tell you to edit a setting you cannot reach.
-- **Made for pipelines.** Every finding has a stable ID. You can ignore one
-  finding or a group, set the level that fails a build, and compare two
-  reports. The output is terminal text, JSON, CSV or Markdown.
-- **Safe on production.** pgtuner only reads. The session is read-only and
-  every query has a time limit. pgtuner never changes a setting.
+pgtuner is a command-line advisor for PostgreSQL 14 to 18. You point it at a running server. It reads the settings and the runtime statistics and runs 23 groups of checks. Then it tells you what to change and why.
+
+- **Findings with a reason.** Each finding has a severity (`ok`, `info`, `todo`, `warn`, `bad`). The message names the setting and its current value and says what to change. A link goes to the PostgreSQL documentation page for it.
+- **A grade.** The report ends with a grade from A to F. You can see at a glance if a server got better or worse.
+- **Where the server sits.** pgtuner shows if the server is a primary, a standby or a cascading standby, which nodes replicate from it, and how far they lag. It shows if Patroni, repmgr, pg_auto_failover or Citus manages the cluster. It shows if the server is a hosted service such as RDS, Cloud SQL, Azure, Neon or AlloyDB. Then it does not tell you to edit a setting you cannot reach.
+- **Made for pipelines.** Every finding has a stable ID. You can ignore one finding or a group, set the level that fails a build, and compare two reports. The output is terminal text, JSON, CSV or Markdown.
+- **Safe on production.** pgtuner only reads. The session is read-only and every query has a time limit. pgtuner never changes a setting.
 
 ## Install
 
-Download a binary, `.deb` or `.rpm` from the
-[releases page](https://github.com/koskenai/pgtuner/releases). Each release
-includes a `SHA256SUMS` file.
+Download a binary, a `.deb` or a `.rpm` from the [releases page](https://github.com/koskenai/pgtuner/releases). Each release has a `SHA256SUMS` file.
 
-Or build it. You need Go 1.25 or later:
+You can also build it. You need Go 1.25 or later:
 
 ```bash
 go install github.com/koskenai/pgtuner/cmd/pgtuner@latest
 ```
 
-The database user needs `pg_monitor` membership or equivalent read access.
-Some findings need more. Reading `pg_control_system()` for the system identifier
-needs a grant outside superuser, and `pg_stat_activity` shows other users'
-sessions only to `pg_read_all_stats`. Without those, the matching field is
-empty and the rest of the report still works.
+The database user needs `pg_monitor` membership or equivalent read access. Some findings need more. Reading `pg_control_system()` for the system identifier needs a grant outside superuser, and `pg_stat_activity` shows other users' sessions only to `pg_read_all_stats`. Without those, the matching field is empty and the rest of the report still works.
 
 ## Quick start
 
@@ -58,9 +52,7 @@ PostgreSQL Tuning Report, server 17.11
 Summary:  9 ok  24 info  0 todo  1 warn  0 bad  0 unknown   Grade: B
 ```
 
-That output comes from `pgtuner -min-level warn`. On a terminal the report opens
-with a colored banner and lists the worst findings first. Findings go in groups
-by level: Bad, Warn, Todo, Info, OK.
+That output comes from `pgtuner -min-level warn`. On a terminal the report opens with a colored banner and lists the worst findings first. Findings go in groups by level: Bad, Warn, Todo, Info, OK.
 
 ## Options
 
@@ -86,9 +78,7 @@ by level: Bad, Warn, Todo, Info, OK.
 | `-list-rules` | | Print the finding IDs that `-ignore` accepts and exit |
 | `-version` | | Print the version, commit, Go version and platform, and exit |
 
-When `-dsn` is empty, pgtuner builds one from `-host`, `-port`, `-user` and
-`-dbname`. The password, SSL mode and other parameters come from the `PG*`
-environment variables and `~/.pgpass`. Flags can come before or after file names.
+When `-dsn` is empty, pgtuner builds one from `-host`, `-port`, `-user` and `-dbname`. The password, SSL mode and other parameters come from the `PG*` environment variables and `~/.pgpass`. Flags can come before or after file names.
 
 ### Exit codes
 
@@ -98,9 +88,7 @@ environment variables and `~/.pgpass`. Flags can come before or after file names
 | 1 | Analysis finished. At least one finding at the `-fail-on` level or worse |
 | 2 | pgtuner failed: bad flag, no connection, and so on |
 
-The default `-fail-on bad` keeps the old behavior. Findings that are `unknown`
-never set code 1. The exit code uses every finding that `-ignore` keeps, even
-when `-min-level` hides some of them.
+The default `-fail-on bad` keeps the old behavior. Findings that are `unknown` never set code 1. The exit code uses every finding that `-ignore` keeps, even when `-min-level` hides some of them.
 
 ```bash
 pgtuner -dsn "$DB_DSN" -fail-on warn -format json > report.json || echo "warn or worse found"
@@ -114,17 +102,11 @@ pgtuner only reads. To make that true by construction, each session it opens:
 - sets `statement_timeout` to 30 seconds (change it with `-timeout`) and `lock_timeout` to 5 seconds, so a heavy catalog query cannot hold the server
 - names itself `pgtuner` in `pg_stat_activity`, unless your DSN sets `application_name`
 
-pgtuner sends these as `SET` commands after it connects, not as startup
-parameters, because a connection pooler such as PgBouncer can reject startup
-parameters. If a hosted service refuses a `SET`, that session runs without the
-limit and the report still works. When a query hits the timeout, the check
-reports an `unknown` finding and the other checks go on.
+pgtuner sends these as `SET` commands after it connects, not as startup parameters, because a connection pooler such as PgBouncer can reject startup parameters. If a hosted service refuses a `SET`, that session runs without the limit and the report still works. When a query hits the timeout, the check reports an `unknown` finding and the other checks go on.
 
 ## Where is this server in the cluster?
 
-Every report includes a Topology section, and the JSON report has `topology`
-and `flavor` objects. pgtuner reads them from the server it connects to. It does
-not connect to other nodes.
+Every report includes a Topology section, and the JSON report has `topology` and `flavor` objects. pgtuner reads them from the server it connects to. It does not connect to other nodes.
 
 | Question | How pgtuner answers it |
 |----------|------------------------|
@@ -137,39 +119,25 @@ not connect to other nodes.
 | Which tool manages it? | See below |
 | Which distribution is it? | `version()`, `server_version`, provider settings and roles, and `aurora_version()` |
 
-**Cluster managers.** Three of them have a catalog that pgtuner can read, so a
-match is `certain` and the report lists the members from that catalog:
+**Cluster managers.** Three of them have a catalog that pgtuner can read, so a match is `certain` and the report lists the members from that catalog:
 
 - repmgr: the table `repmgr.nodes`
 - pg_auto_failover: the table `pgautofailover.node`, on the monitor database
 - Citus: the table `pg_dist_node`
 
-Patroni keeps its state in etcd, Consul or ZooKeeper, not in PostgreSQL. Without
-help, pgtuner looks for its marks: sessions named `Patroni heartbeat`, and a
-replication slot named like the standby that uses it. A match is then `probable`
-or `possible`, and the report says it is a guess.
+Patroni keeps its state in etcd, Consul or ZooKeeper, not in PostgreSQL. Without help, pgtuner looks for its marks: sessions named `Patroni heartbeat`, and a replication slot named like the standby that uses it. A match is then `probable` or `possible`, and the report says it is a guess.
 
-Give it the REST API with `-patroni-url http://pg1:8008` and the match becomes
-`certain`. pgtuner then lists every member with its role, state and timeline, and
-it warns when:
+Give it the REST API with `-patroni-url http://pg1:8008` and the match becomes `certain`. pgtuner then lists every member with its role, state and timeline, and it warns when:
 
 - no member is the leader
 - a member is not running or streaming
 - Patroni is in pause mode, so it does not fail over by itself
 
-pgtuner sends one `GET /cluster`, with a 5 second limit. It does not follow
-redirects and does not send credentials.
+pgtuner sends one `GET /cluster`, with a 5 second limit. It does not follow redirects and does not send credentials.
 
-Sometimes Patroni or a hosted service controls the settings. Then pgtuner adds one
-sentence to each advice that tells you to change a setting. The sentence says to
-use `patronictl edit-config`, or the provider's parameter settings, instead of
-`ALTER SYSTEM`.
+Sometimes Patroni or a hosted service controls the settings. Then pgtuner adds one sentence to each advice that tells you to change a setting. The sentence says to use `patronictl edit-config`, or the provider's parameter settings, instead of `ALTER SYSTEM`.
 
-**Distributions.** pgtuner names Aurora, RDS, Cloud SQL, AlloyDB, Azure, Supabase,
-Neon, YugabyteDB, CockroachDB, Greenplum and EDB. It also lists the
-`timescaledb` and `citus` extensions and the packager text in `server_version`,
-for example `Ubuntu 17.11-1.pgdg22.04+2`. On a hosted service the report warns
-that `ALTER SYSTEM` and kernel advice may not apply.
+**Distributions.** pgtuner names Aurora, RDS, Cloud SQL, AlloyDB, Azure, Supabase, Neon, YugabyteDB, CockroachDB, Greenplum and EDB. It also lists the `timescaledb` and `citus` extensions and the packager text in `server_version`, for example `Ubuntu 17.11-1.pgdg22.04+2`. On a hosted service the report warns that `ALTER SYSTEM` and kernel advice may not apply.
 
 What the tests cover:
 
@@ -212,9 +180,7 @@ To see a whole group, run pgtuner on each node and compare `system_identifier`.
 
 ## Finding IDs and ignoring findings
 
-Every finding has an `id`, such as `connection.ssl-disabled` or `wal.fsync-off`.
-It names the condition. It does not change when the wording or the numbers
-change, so scripts can rely on it.
+Every finding has an `id`, such as `connection.ssl-disabled` or `wal.fsync-off`. It names the condition. It does not change when the wording or the numbers change, so scripts can rely on it.
 
 ```bash
 pgtuner -list-rules                       # every ID pgtuner can emit
@@ -222,10 +188,7 @@ pgtuner -dsn "$DB_DSN" -ids               # show the ID of each finding
 pgtuner -dsn "$DB_DSN" -ignore 'connection.ssl-disabled,cache.*'
 ```
 
-An ignored finding does not count in the summary or the grade, and it cannot set
-exit code 1. The footer says how many findings pgtuner ignored. The JSON report
-has an `ignored` count. Use `-skip` to leave a whole check out, and `-only` to run just
-some checks.
+An ignored finding does not count in the summary or the grade, and it cannot set exit code 1. The footer says how many findings pgtuner ignored. The JSON report has an `ignored` count. Use `-skip` to leave a whole check out, and `-only` to run just some checks.
 
 ## Compare two reports
 
@@ -246,16 +209,11 @@ Resolved (2)
   [warn]  connection.ssl-disabled  SSL disabled
 ```
 
-The diff matches findings by database and ID. It lists what is new, worse, better
-or resolved. `-format json` prints the same as data. It exits with code 1 when a
-finding is new or worse at the `-fail-on` level or above. A pipeline can use this
-to block a change that adds a warning.
+The diff matches findings by database and ID. It lists what is new, worse, better or resolved. `-format json` prints the same as data. It exits with code 1 when a finding is new or worse at the `-fail-on` level or above. A pipeline can use this to block a change that adds a warning.
 
 ## What it checks
 
-pgtuner runs 23 checks. A cluster-wide check reads instance state and runs once.
-A per-database check reads one database. With `-all-databases` it runs once for
-each database, and every finding carries the database name.
+pgtuner runs 23 checks. A cluster-wide check reads instance state and runs once. A per-database check reads one database. With `-all-databases` it runs once for each database, and every finding carries the database name.
 
 | # | Check | Scope | What it looks at |
 |---|-------|-------|------------------|
@@ -317,21 +275,15 @@ score = 100 - 25 * bad - 8 * warn - infoPenalty - unknownPenalty   (0 to 100)
 grade = A if score >= 90, B if >= 80, C if >= 70, D if >= 60, else F
 ```
 
-`ok` and `todo` cost nothing. One `bad` finding caps the grade at C, and two give
-an F. The `info` and `unknown` penalties have caps, so many low-priority
-findings cannot fail a server alone.
+`ok` and `todo` cost nothing. One `bad` finding caps the grade at C, and two give an F. The `info` and `unknown` penalties have caps, so many low-priority findings cannot fail a server alone.
 
 ## Output formats
 
-`-format json` has `server_version`, `advice`, `summary`, `grade`, `topology` and
-`flavor`, and `ignored` when `-ignore` dropped something. With `-all-databases` it adds `databases`, and each per-database advice
-has a `database` field.
+`-format json` has `server_version`, `advice`, `summary`, `grade`, `topology` and `flavor`, and `ignored` when `-ignore` dropped something. With `-all-databases` it adds `databases`, and each per-database advice has a `database` field.
 
-`-format csv` writes one row per advice, with the header
-`database,section,level,id,title,message,detail,doc_ref`. It has no grade or summary.
+`-format csv` writes one row per advice, with the header `database,section,level,id,title,message,detail,doc_ref`. It has no grade or summary.
 
-`-format markdown` groups advice by section into tables, ready to paste into an
-issue or pull request.
+`-format markdown` groups advice by section into tables, ready to paste into an issue or pull request.
 
 ## Use it as a Go library
 
@@ -368,19 +320,13 @@ func main() {
 }
 ```
 
-Set `Options.AllDatabases` to run per-database checks everywhere. Use
-`pgtuner.FilterByMinLevel` and `pgtuner.SortBySeverity` to shape the advice list.
-`Report.Topology` and `Report.Flavor` are nil only in reports you build yourself.
+Set `Options.AllDatabases` to run per-database checks everywhere. Use `pgtuner.FilterByMinLevel` and `pgtuner.SortBySeverity` to shape the advice list. `Report.Topology` and `Report.Flavor` are nil only in reports you build yourself.
 
 ## OS inspection
 
-With `-os-inspect`, pgtuner reads `/proc/meminfo` and a few `sysctl` values on
-Linux. Use it only when pgtuner runs on the database host. The memory, huge page
-and kernel checks then compare PostgreSQL settings against real host values.
+With `-os-inspect`, pgtuner reads `/proc/meminfo` and a few `sysctl` values on Linux. Use it only when pgtuner runs on the database host. The memory, huge page and kernel checks then compare PostgreSQL settings against real host values.
 
-Without it, or on another operating system, those checks still run and report
-`info` advice that OS facts are missing. Remote analysis works. The memory
-advice is less precise.
+Without it, or on another operating system, those checks still run and report `info` advice that OS facts are missing. Remote analysis works. The memory advice is less precise.
 
 ## Develop
 
@@ -400,30 +346,50 @@ PGTUNER_TEST_DSN='postgres://pgtuner:pgtuner@localhost:55432/pgtuner' \
   go test -tags integration ./...
 ```
 
-`scripts/version-matrix.sh` starts a disposable container for each of PostgreSQL
-14 to 18 on ports 5514 to 5518. It runs `pgtuner -format json` against each one.
-It checks that the JSON is valid and that no advice is `unknown`. It needs Docker
-and Python 3.
+`scripts/version-matrix.sh` starts a disposable container for each of PostgreSQL 14 to 18 on ports 5514 to 5518. It runs `pgtuner -format json` against each one. It checks that the JSON is valid and that no advice is `unknown`. It needs Docker and Python 3.
 
 ## Versions
 
-pgtuner follows [Semantic Versioning](https://semver.org). The public surface is
-the command-line flags, the exit codes, the JSON and CSV fields, the finding IDs,
-and the Go API in `pkg/`. Before 1.0.0, a minor release may change any of them.
+pgtuner follows [Semantic Versioning 2.0.0](https://semver.org). The first release is 1.0.0. The public surface is the command-line flags, the exit codes, the JSON and CSV fields, the finding IDs and the Go API in `pkg/`.
 
-`pgtuner -version` prints the version, the commit, the Go version and the
-platform:
+- A patch release (1.0.1) fixes bugs. It does not change the public surface.
+- A minor release (1.1.0) adds checks, findings or flags. Existing ones keep their meaning.
+- A major release (2.0.0) removes or changes a part of the public surface.
+
+`pgtuner -version` prints the version, the commit, the Go version and the platform:
 
 ```
-pgtuner 0.1.0 (commit d096a29, go1.27.2, linux/amd64)
+pgtuner 1.0.0 (commit aefcbc9, go1.27.4, linux/amd64)
+by Kosken, https://kosken.ai
 ```
 
-A build from a checkout, or from an untagged commit, prints `dev`.
-`go install github.com/koskenai/pgtuner/cmd/pgtuner@v0.1.0` prints the module
-version.
+A build from a checkout, or from a commit without a tag, prints `dev`. `go install github.com/koskenai/pgtuner/cmd/pgtuner@v1.0.0` prints the module version.
 
-To make a release, push a tag such as `v1.2.3`. The release workflow refuses a
-tag that is not a semantic version. It builds binaries for Linux, macOS and
-Windows, plus `.deb` and `.rpm` packages, and publishes them with a
-`SHA256SUMS` file. A tag with a hyphen, such as `v1.2.3-rc.1`, becomes a
-prerelease, and the packages order it before `1.2.3` (`1.2.3~rc.1`).
+### Releases
+
+A release starts only by hand. A push or a merge does not start it. Start it from the main branch in Actions, Release, Run workflow, or with the GitHub CLI:
+
+```bash
+gh workflow run release.yml -R koskenai/pgtuner -f version=1.0.0
+```
+
+The workflow does these steps:
+
+1. It checks that the version is a semantic version, that the tag does not exist, and that the version is above the last release.
+2. It runs gofmt, go vet and the tests.
+3. It builds binaries for Linux, macOS and Windows, plus `.deb` and `.rpm` packages.
+4. It writes a `SHA256SUMS` file and publishes the GitHub release with the tag `v<version>`.
+
+A version with a hyphen, such as `1.2.0-rc.1`, becomes a prerelease.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
+
+## Kosken
+
+pgtuner is one of the open source tools of [Kosken](https://kosken.ai), autonomous on-call for Linux fleets.
+
+- Questions and ideas: [Kosken Community](https://github.com/koskenai/community/discussions).
+- Bugs in pgtuner: the [issues](https://github.com/koskenai/pgtuner/issues) of this repository.
+- Security problems: see [SECURITY.md](https://github.com/koskenai/.github/blob/main/SECURITY.md). Do not open a public issue.
