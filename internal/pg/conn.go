@@ -3,9 +3,11 @@ package pg
 import (
 	"context"
 	"fmt"
+	"net"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/koskenai/pgtuner/internal/target"
 )
 
 // Options carries connection parameters for Connect.
@@ -13,6 +15,13 @@ type Options struct {
 	DSN string // libpq-style. Empty or partial values fall back to PG* env and ~/.pgpass
 	// StatementTimeout limits each query. Zero means DefaultStatementTimeout. A negative value turns it off.
 	StatementTimeout time.Duration
+	// Host, Port, User, Database and Password, when set, replace the values of the DSN. The
+	// -container flag sets them. Host can be the directory of a Unix socket.
+	Host     string
+	Port     uint16
+	User     string
+	Database string
+	Password string
 }
 
 // DefaultStatementTimeout bounds each query so a heavy catalog scan cannot hold a production server.
@@ -25,6 +34,9 @@ const lockTimeout = 5 * time.Second
 type Conn struct {
 	pgx     *pgx.Conn
 	Version ServerVersion
+	// PID is the server process at the other end of a Unix socket (the postmaster), 0 when it is
+	// not known.
+	PID int
 }
 
 // Connect opens a connection and detects the server version. The caller must call Close.
@@ -43,6 +55,7 @@ func ConnectDB(ctx context.Context, o Options, dbname string) (*Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse DSN: %w", err)
 	}
+	o.Database = ""
 	cfg.Database = dbname
 	return connectConfig(ctx, cfg, o)
 }
@@ -52,6 +65,32 @@ func ConnectDB(ctx context.Context, o Options, dbname string) (*Conn, error) {
 // because a connection pooler can reject startup parameters. If a SET fails
 // (some hosted services forbid it), the session runs without that limit.
 func connectConfig(ctx context.Context, cfg *pgx.ConnConfig, o Options) (*Conn, error) {
+	if o.Host != "" {
+		cfg.Host = o.Host
+		cfg.Fallbacks = nil
+	}
+	if o.Port != 0 {
+		cfg.Port = o.Port
+	}
+	if o.User != "" {
+		cfg.User = o.User
+	}
+	if o.Database != "" {
+		cfg.Database = o.Database
+	}
+	if o.Password != "" {
+		cfg.Password = o.Password
+	}
+	// A Unix socket gives the process at the other end: the postmaster.
+	peer := 0
+	dial := cfg.DialFunc
+	cfg.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := dial(ctx, network, addr)
+		if err == nil && network == "unix" {
+			peer = target.PeerPID(c)
+		}
+		return c, err
+	}
 	if cfg.RuntimeParams == nil {
 		cfg.RuntimeParams = map[string]string{}
 	}
@@ -73,7 +112,7 @@ func connectConfig(ctx context.Context, cfg *pgx.ConnConfig, o Options) (*Conn, 
 		_ = pc.Close(ctx)
 		return nil, err
 	}
-	return &Conn{pgx: pc, Version: v}, nil
+	return &Conn{pgx: pc, Version: v, PID: peer}, nil
 }
 
 // ListUserDatabases returns connectable, non-template database names, ordered by name.

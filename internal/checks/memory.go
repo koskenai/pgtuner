@@ -113,6 +113,9 @@ func (MemoryCheck) Run(_ context.Context, p *Probe) []pgtuner.Advice {
 
 	// memLabel tells cgroup limits apart from total host RAM in messages.
 	memLabel := func() string {
+		if p.Host != nil {
+			return fmt.Sprintf("memory budget of the server (%s)", mibStr(total))
+		}
 		if constrained {
 			return fmt.Sprintf("cgroup memory limit (%s)", mibStr(total))
 		}

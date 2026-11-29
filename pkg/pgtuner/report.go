@@ -20,6 +20,17 @@ type Options struct {
 	// PatroniURL is the base URL of a Patroni REST API, such as http://pg1:8008.
 	// When set, pgtuner asks it for the member list and reports Patroni as certain.
 	PatroniURL string
+	// User is the -user flag. With Container, an empty User means POSTGRES_USER of the
+	// container, else postgres.
+	User string
+	// Container names a Docker container that runs the server. pgtuner reads the container from
+	// the Docker API on DockerSocket (default /var/run/docker.sock) and connects to the Unix
+	// socket of the server inside it.
+	Container    string
+	DockerSocket string
+	// ContainerAuth connects with POSTGRES_PASSWORD of the container, or the file of
+	// POSTGRES_PASSWORD_FILE. The password stays in memory. It is not in the report.
+	ContainerAuth bool
 }
 
 // Report is the result of analyzing a server.
@@ -28,6 +39,9 @@ type Report struct {
 	Advice        []Advice       `json:"advice"`
 	Summary       map[string]int `json:"summary"` // level name -> count
 	GradeLetter   string         `json:"grade"`   // letter grade A to F (see computeGrade). Read it with Grade()
+	// Host is the server process on this host and its memory budget. It is set when OS
+	// inspection is on and pgtuner finds the server process.
+	Host *Host `json:"host,omitempty"`
 	// Databases lists the databases analyzed under -all-databases, in inspection order.
 	Databases []string `json:"databases,omitempty"`
 	// Topology and Flavor describe the analyzed server. Both are best-effort and may be nil.

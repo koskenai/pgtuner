@@ -4,13 +4,17 @@ package tuner
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"time"
 
 	"github.com/koskenai/pgtuner/internal/checks"
 	"github.com/koskenai/pgtuner/internal/osinspect"
 	"github.com/koskenai/pgtuner/internal/patroni"
 	"github.com/koskenai/pgtuner/internal/pg"
+	"github.com/koskenai/pgtuner/internal/target"
 	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
@@ -33,6 +37,14 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 	}
 
 	opts := pgOptions(o)
+	var ctr *target.Container
+	if o.Container != "" {
+		c, err := openContainer(ctx, o, &opts)
+		if err != nil {
+			return nil, err
+		}
+		ctr = &c
+	}
 	conn, err := pg.Connect(ctx, opts)
 	if err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
@@ -45,8 +57,18 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 	}
 
 	var inspector osinspect.Inspector = osinspect.NoopInspector{}
+	var host *pgtuner.Host
 	if o.OSInspect && runtime.GOOS == "linux" {
 		inspector = osinspect.LocalInspector{}
+		pid := conn.PID
+		if pid == 0 && ctr != nil {
+			pid = ctr.PID
+		}
+		if pid > 0 {
+			if host = describeHost(pid, ctr, inspector); host != nil {
+				inspector = hostInspector{Inspector: inspector, h: host}
+			}
+		}
 	}
 
 	// Best effort: on error the role stays RoleUnknown.
@@ -65,6 +87,7 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 		Settings:     settings,
 		Version:      conn.Version,
 		OS:           inspector,
+		Host:         host,
 		Now:          o.Now,
 		Role:         role,
 		Topology:     topology,
@@ -87,7 +110,7 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 			return nil, fmt.Errorf("list databases: %w", err)
 		}
 		for _, db := range dbNames {
-			dbAdvice, err := analyzeDatabase(ctx, opts, db, inspector, o.Now, role, perDB)
+			dbAdvice, err := analyzeDatabase(ctx, opts, db, inspector, host, o.Now, role, perDB)
 			if err != nil {
 				// Report an Unknown so the other databases still get analyzed.
 				advice = append(advice, dbFailureAdvice(db, err))
@@ -105,6 +128,7 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 	rep.Flavor = &flavor
 	rep.Ignored = ignored
 	rep.Databases = dbNames
+	rep.Host = host
 	return rep, nil
 }
 
@@ -154,7 +178,7 @@ func dbFailureAdvice(db string, err error) pgtuner.Advice {
 }
 
 // analyzeDatabase runs the per-database registry on one database and tags the advice with its name.
-func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector osinspect.Inspector, now time.Time, role pg.Role, perDB checks.Registry) ([]pgtuner.Advice, error) {
+func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector osinspect.Inspector, host *pgtuner.Host, now time.Time, role pg.Role, perDB checks.Registry) ([]pgtuner.Advice, error) {
 	dbConn, err := pg.ConnectDB(ctx, opts, db)
 	if err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
@@ -171,6 +195,7 @@ func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector 
 		Settings: dbSettings,
 		Version:  dbConn.Version,
 		OS:       inspector,
+		Host:     host,
 		Now:      now,
 		Role:     role,
 	}
@@ -179,4 +204,98 @@ func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector 
 		advice[i].Database = db
 	}
 	return advice, nil
+}
+
+// rePGSocket matches the socket file of the postmaster and gives its port.
+var rePGSocket = regexp.MustCompile(`/\.s\.PGSQL\.([0-9]+)$`)
+
+// openContainer reads the container of o.Container and points the connection to the socket of
+// the server inside it, as POSTGRES_USER (or o.User) on POSTGRES_DB or postgres.
+func openContainer(ctx context.Context, o pgtuner.Options, opts *pg.Options) (target.Container, error) {
+	if runtime.GOOS != "linux" {
+		return target.Container{}, fmt.Errorf("-container works only on Linux")
+	}
+	sock := o.DockerSocket
+	if sock == "" {
+		sock = "/var/run/docker.sock"
+	}
+	c, err := target.Docker(ctx, sock, o.Container)
+	if err != nil {
+		return c, err
+	}
+	s := target.Sockets(c.PID, rePGSocket)
+	if len(s) == 0 {
+		return c, fmt.Errorf("container %s has no PostgreSQL socket file. Set unix_socket_directories in the container, or connect to its port with -host", c.Name)
+	}
+	port, _ := strconv.Atoi(rePGSocket.FindStringSubmatch(s[0])[1])
+	opts.Host, opts.Port = filepath.Dir(s[0]), uint16(port)
+	opts.User = o.User
+	if opts.User == "" {
+		opts.User = c.Env["POSTGRES_USER"]
+	}
+	if opts.User == "" {
+		opts.User = "postgres"
+	}
+	opts.Database = c.Env["POSTGRES_DB"]
+	if opts.Database == "" {
+		opts.Database = "postgres"
+	}
+	if o.ContainerAuth {
+		pw, ok := c.PostgresPassword()
+		if !ok {
+			return c, fmt.Errorf("container %s has no POSTGRES_PASSWORD or POSTGRES_PASSWORD_FILE: connect without -container-auth", c.Name)
+		}
+		opts.Password = pw
+	}
+	return c, nil
+}
+
+// describeHost reads the cgroup of the server process, the other processes and the memory budget.
+func describeHost(pid int, c *target.Container, insp osinspect.Inspector) *pgtuner.Host {
+	m, err := insp.Memory()
+	if err != nil || m.TotalBytes == 0 {
+		return nil
+	}
+	cg, ver := target.Cgroup(pid)
+	h := &pgtuner.Host{PID: pid, Cgroup: cg, MemTotal: m.TotalBytes, MemLimit: target.MemLimit(cg, ver), CPULimit: target.CPULimit(cg, ver)}
+	if c != nil {
+		h.Container, h.Image, h.Ports = c.Name, c.Image, c.Ports
+		if c.MemLimit > 0 && (h.MemLimit == 0 || c.MemLimit < h.MemLimit) {
+			h.MemLimit = c.MemLimit
+		}
+	}
+	u := target.Others(cg, pid)
+	h.OtherRSS = u.Total
+	for _, g := range u.Top(5) {
+		h.Others = append(h.Others, pgtuner.Consumer{Name: g.Name, RSS: g.RSS})
+	}
+	h.Budget, h.Dedicated = target.Budget(h.MemTotal, h.MemLimit, h.OtherRSS)
+	return h
+}
+
+// hostInspector gives the checks the limits of the server process in place of the limits of
+// the cgroup of pgtuner.
+type hostInspector struct {
+	osinspect.Inspector
+	h *pgtuner.Host
+}
+
+func (i hostInspector) EffectiveMemoryBytes() (uint64, bool, error) {
+	return i.h.Budget, i.h.Budget < i.h.MemTotal, nil
+}
+
+func (i hostInspector) EffectiveCPUs() (float64, bool, error) {
+	n := float64(runtime.NumCPU())
+	if i.h.CPULimit > 0 && i.h.CPULimit < n {
+		return i.h.CPULimit, true, nil
+	}
+	return n, false, nil
+}
+
+func (i hostInspector) Environment() (osinspect.Environment, error) {
+	e, err := i.Inspector.Environment()
+	if i.h.Container != "" {
+		e.Kind = osinspect.EnvDocker
+	}
+	return e, err
 }

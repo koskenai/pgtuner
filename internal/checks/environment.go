@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/koskenai/pgtuner/internal/osinspect"
 	"github.com/koskenai/pgtuner/pkg/pgtuner"
@@ -59,6 +60,9 @@ func (EnvironmentCheck) Run(_ context.Context, p *Probe) []pgtuner.Advice {
 	// Without this note, advice such as "shared_buffers is too high" confuses when
 	// shared_buffers is 25 % of host RAM but 100 % of the cgroup limit.
 	// src: https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files
+	if h := p.Host; h != nil && h.MemTotal > 0 {
+		return append(out, hostMemory(h, section))
+	}
 	effMem, constrained, effErr := p.OS.EffectiveMemoryBytes()
 	if effErr == nil && constrained {
 		hostMem, hostErr := p.OS.Memory()
@@ -82,4 +86,32 @@ func (EnvironmentCheck) Run(_ context.Context, p *Probe) []pgtuner.Advice {
 	}
 
 	return out
+}
+
+// hostMemory rates the memory of the processes outside the server and gives the budget that the
+// memory advice uses.
+func hostMemory(h *pgtuner.Host, section string) pgtuner.Advice {
+	total := float64(h.MemTotal)
+	share := fmt.Sprintf("%.1f%% (%s of %s)", 100*float64(h.OtherRSS)/total, mibStr(int64(h.OtherRSS)), mibStr(int64(h.MemTotal)))
+	detail := []string{"Host RAM: " + mibStr(int64(h.MemTotal))}
+	if h.MemLimit > 0 {
+		detail = append(detail, "Memory limit of the server cgroup: "+mibStr(int64(h.MemLimit)))
+	}
+	if h.CPULimit > 0 {
+		detail = append(detail, fmt.Sprintf("CPU limit of the server cgroup: %.2f CPUs", h.CPULimit))
+	}
+	detail = append(detail, "Other processes: "+mibStr(int64(h.OtherRSS)), "Memory budget of the server: "+mibStr(int64(h.Budget)))
+	for _, o := range h.Others {
+		detail = append(detail, fmt.Sprintf("  %s: %s", o.Name, mibStr(int64(o.RSS))))
+	}
+	if h.Dedicated {
+		return pgtuner.Advice{ID: "environment.dedicated-host", Level: pgtuner.Info, Section: section,
+			Title:   "Dedicated host",
+			Message: fmt.Sprintf("Processes outside the server use less than 15%% of the RAM: %s. The memory advice uses %s.", share, mibStr(int64(h.Budget))),
+			Detail:  strings.Join(detail, "\n")}
+	}
+	return pgtuner.Advice{ID: "environment.shared-host", Level: pgtuner.Warn, Section: section,
+		Title:   "Shared host",
+		Message: fmt.Sprintf("Processes outside the server use more than 15%% of the RAM: %s. The memory advice uses the rest, %s.", share, mibStr(int64(h.Budget))),
+		Detail:  strings.Join(append(detail, "Give the database a dedicated host, or keep the memory settings inside the budget. The OOM killer can stop PostgreSQL."), "\n")}
 }

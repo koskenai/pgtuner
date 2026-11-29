@@ -16,6 +16,8 @@ type Probe struct {
 	Settings *pg.Settings
 	Version  pg.ServerVersion
 	OS       osinspect.Inspector
+	// Host is the server process and its memory budget, nil when pgtuner did not find it.
+	Host     *pgtuner.Host
 	Now      time.Time // when zero, checks use time.Now()
 	Role     pg.Role   // replication role; best-effort, never nil
 	Topology pgtuner.Topology

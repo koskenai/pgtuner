@@ -54,6 +54,12 @@ Summary:  9 ok  24 info  0 todo  1 warn  0 bad  0 unknown   Grade: B
 
 That output comes from `pgtuner -min-level warn`. On a terminal the report opens with a colored banner and lists the worst findings first. Findings go in groups by level: Bad, Warn, Todo, Info, OK.
 
+A server in a Docker container, from the Docker host, as root. pgtuner finds the socket of the server inside the container and connects as `POSTGRES_USER`, or `postgres`. The official image trusts the local socket, so no password is necessary:
+
+```bash
+pgtuner -container shop-db -os-inspect -all-databases
+```
+
 ## Options
 
 | Flag | Default | Meaning |
@@ -71,6 +77,9 @@ That output comes from `pgtuner -min-level warn`. On a terminal the report opens
 | `-fail-on` | `bad` | Exit with code 1 when a finding is at this level or worse: `none`, `info`, `todo`, `warn` or `bad` |
 | `-timeout` | `30s` | Time limit for each query. `0` turns the limit off |
 | `-all-databases` | off | Run per-database checks on every connectable, non-template database. Cluster-wide checks run once |
+| `-container` | | Name or ID of a Docker container that runs the server. pgtuner reads the container from the Docker API and connects to the socket of the server inside it. Run it as root on the Docker host |
+| `-container-auth` | off | With `-container`: connect with `POSTGRES_PASSWORD` of the container, or the file of `POSTGRES_PASSWORD_FILE`. The password stays in memory and is not in the report |
+| `-docker-socket` | `/var/run/docker.sock` | Unix socket of the Docker API |
 | `-os-inspect` | off | Read host memory and sysctl values. Linux only. Run it on the database host |
 | `-patroni-url` | | Patroni REST API, such as `http://pg1:8008`. Lists the members and makes the Patroni match certain |
 | `-diff` | | Compare two JSON reports: `pgtuner -diff old.json new.json` |
@@ -325,6 +334,13 @@ Set `Options.AllDatabases` to run per-database checks everywhere. Use `pgtuner.F
 ## OS inspection
 
 With `-os-inspect`, pgtuner reads `/proc/meminfo` and a few `sysctl` values on Linux. Use it only when pgtuner runs on the database host. The memory, huge page and kernel checks then compare PostgreSQL settings against real host values.
+
+With `-os-inspect`, pgtuner also finds the server process: the peer of the Unix socket, or the process of the container. It then reads:
+
+- The memory and CPU limits of the cgroup of the server and of its parent cgroups. A container limit is the limit of the server, not the RAM of the host.
+- The resident memory of the processes outside the server, by cgroup. Other database instances on the host count here.
+
+The host is dedicated when the other processes use at most 15% of the RAM. The memory advice then uses the cgroup limit, or the RAM when there is no limit. On a shared host it uses the RAM less the other processes, when that is lower. The JSON report gives these values in `host`: `mem_total`, `mem_limit`, `cpu_limit`, `other_rss`, `budget`, `dedicated` and the 5 largest `others`. With `-container` it also gives `container`, `image` and the published `ports`.
 
 Without it, or on another operating system, those checks still run and report `info` advice that OS facts are missing. Remote analysis works. The memory advice is less precise.
 

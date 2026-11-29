@@ -40,6 +40,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	port := fs.Int("port", 5432, "PostgreSQL port")
 	user := fs.String("user", "", "PostgreSQL user")
 	dbname := fs.String("dbname", "", "PostgreSQL database name")
+	container := fs.String("container", "", "name or ID of a Docker container that runs the server. pgtuner reads it from the Docker API and connects to the socket of the server inside it, as POSTGRES_USER or postgres. Run as root on the Docker host")
+	containerAuth := fs.Bool("container-auth", false, "with -container: connect with POSTGRES_PASSWORD of the container, or the file of POSTGRES_PASSWORD_FILE. The password stays in memory")
+	dockerSocket := fs.String("docker-socket", "/var/run/docker.sock", "Unix socket of the Docker API, for -container")
 	format := fs.String("format", "terminal", "output format: terminal (alias text), json, csv, or markdown (alias md)")
 	osInspect := fs.Bool("os-inspect", false, "collect OS-level facts (Linux only)")
 	colorMode := fs.String("color", "auto", "ANSI color in terminal output: auto (only on a terminal), always, or never")
@@ -156,6 +159,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	rep, err := tuner.Analyze(ctx, pgtuner.Options{
 		DSN:              effectiveDSN,
 		OSInspect:        *osInspect,
+		User:             *user,
+		Container:        *container,
+		DockerSocket:     *dockerSocket,
+		ContainerAuth:    *containerAuth,
 		AllDatabases:     *allDatabases,
 		Only:             splitList(*only),
 		Skip:             splitList(*skip),
