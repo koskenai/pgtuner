@@ -342,6 +342,8 @@ With `-os-inspect`, pgtuner also finds the server process: the peer of the Unix 
 
 The host is dedicated when the other processes use at most 15% of the RAM. The memory advice then uses the cgroup limit, or the RAM when there is no limit. On a shared host it uses the RAM less the other processes, when that is lower. The JSON report gives these values in `host`: `mem_total`, `mem_limit`, `cpu_limit`, `other_rss`, `budget`, `dedicated` and the 5 largest `others`. With `-container` it also gives `container`, `image` and the published `ports`.
 
+The JSON report gives the size of the databases in `sizes`, in bytes. `total` is the size of all the databases that the user can connect to. `databases` gives the `total` of each database from pg_database_size, the largest first, and the number of user `tables` of each analyzed database. `largest` gives the 10 largest tables of the analyzed databases: the heap in `data`, the indexes in `index`, all with TOAST in `total`, and the estimate of the planner in `rows`.
+
 Without it, or on another operating system, those checks still run and report `info` advice that OS facts are missing. Remote analysis works. The memory advice is less precise.
 
 ## Develop

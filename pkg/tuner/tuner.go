@@ -97,8 +97,13 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 
 	var advice []pgtuner.Advice
 	var dbNames []string
+	sizes := readDBSizes(ctx, conn)
 	if !o.AllDatabases {
 		advice = all.RunAll(ctx, baseProbe)
+		var db string
+		_ = conn.QueryRow(ctx, "SELECT current_database()").Scan(&db)
+		n, tables := readTables(ctx, conn, db)
+		addTables(sizes, db, n, tables)
 	} else {
 		// Cluster-wide checks run once. Per-database checks run on each user database over its own connection.
 		cluster := checks.ClusterWide().Filter(o.Only, o.Skip)
@@ -110,7 +115,7 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 			return nil, fmt.Errorf("list databases: %w", err)
 		}
 		for _, db := range dbNames {
-			dbAdvice, err := analyzeDatabase(ctx, opts, db, inspector, host, o.Now, role, perDB)
+			dbAdvice, err := analyzeDatabase(ctx, opts, db, inspector, host, o.Now, role, perDB, sizes)
 			if err != nil {
 				// Report an Unknown so the other databases still get analyzed.
 				advice = append(advice, dbFailureAdvice(db, err))
@@ -129,6 +134,7 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 	rep.Ignored = ignored
 	rep.Databases = dbNames
 	rep.Host = host
+	rep.Sizes = sizes
 	return rep, nil
 }
 
@@ -178,7 +184,7 @@ func dbFailureAdvice(db string, err error) pgtuner.Advice {
 }
 
 // analyzeDatabase runs the per-database registry on one database and tags the advice with its name.
-func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector osinspect.Inspector, host *pgtuner.Host, now time.Time, role pg.Role, perDB checks.Registry) ([]pgtuner.Advice, error) {
+func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector osinspect.Inspector, host *pgtuner.Host, now time.Time, role pg.Role, perDB checks.Registry, sizes *pgtuner.Sizes) ([]pgtuner.Advice, error) {
 	dbConn, err := pg.ConnectDB(ctx, opts, db)
 	if err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
@@ -200,6 +206,8 @@ func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector 
 		Role:     role,
 	}
 	advice := perDB.RunAll(ctx, probe)
+	n, tables := readTables(ctx, dbConn, db)
+	addTables(sizes, db, n, tables)
 	for i := range advice {
 		advice[i].Database = db
 	}

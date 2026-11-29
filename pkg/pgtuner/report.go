@@ -42,6 +42,8 @@ type Report struct {
 	// Host is the server process on this host and its memory budget. It is set when OS
 	// inspection is on and pgtuner finds the server process.
 	Host *Host `json:"host,omitempty"`
+	// Sizes is the size of each database and the largest tables of the analyzed databases.
+	Sizes *Sizes `json:"sizes,omitempty"`
 	// Databases lists the databases analyzed under -all-databases, in inspection order.
 	Databases []string `json:"databases,omitempty"`
 	// Topology and Flavor describe the analyzed server. Both are best-effort and may be nil.
