@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // src: https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-ALL-INDEXES-VIEW

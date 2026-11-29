@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soylic/pgtuner/internal/checks"
-	"github.com/soylic/pgtuner/internal/osinspect"
-	"github.com/soylic/pgtuner/internal/pg"
+	"github.com/koskenai/pgtuner/internal/checks"
+	"github.com/koskenai/pgtuner/internal/osinspect"
+	"github.com/koskenai/pgtuner/internal/pg"
 )
 
 // TestAnalyzeDatabaseConnectFailure checks that a missing database returns an

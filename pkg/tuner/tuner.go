@@ -7,11 +7,11 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/soylic/pgtuner/internal/checks"
-	"github.com/soylic/pgtuner/internal/osinspect"
-	"github.com/soylic/pgtuner/internal/patroni"
-	"github.com/soylic/pgtuner/internal/pg"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/internal/checks"
+	"github.com/koskenai/pgtuner/internal/osinspect"
+	"github.com/koskenai/pgtuner/internal/patroni"
+	"github.com/koskenai/pgtuner/internal/pg"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // pgOptions maps the public options to connection options.

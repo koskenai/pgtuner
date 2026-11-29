@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 func TestWriteCSV(t *testing.T) {

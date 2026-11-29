@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // mdEscape escapes pipes and replaces newlines with spaces so s stays in one table cell.

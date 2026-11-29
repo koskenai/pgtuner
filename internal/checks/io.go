@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/soylic/pgtuner/internal/pg"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/internal/pg"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // pg_stat_io was introduced in PG16.

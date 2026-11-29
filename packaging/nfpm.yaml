@@ -5,7 +5,7 @@ version: ${PKG_VERSION}
 section: admin
 priority: optional
 maintainer: Alberto Ferrer <albertof@barrahome.org>
-homepage: https://github.com/soylic/pgtuner
+homepage: https://github.com/koskenai/pgtuner
 license: Apache-2.0
 description: |
   pgtuner is a PostgreSQL configuration tuning advisor.

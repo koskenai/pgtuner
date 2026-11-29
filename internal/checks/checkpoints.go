@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/soylic/pgtuner/internal/pg"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/internal/pg"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 const docCheckpointStats = "https://www.postgresql.org/docs/current/monitoring-stats.html"

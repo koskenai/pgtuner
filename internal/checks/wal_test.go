@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soylic/pgtuner/internal/osinspect"
-	"github.com/soylic/pgtuner/internal/pg"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/internal/osinspect"
+	"github.com/koskenai/pgtuner/internal/pg"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 func runWAL(settings map[string]string, major, minor int) []pgtuner.Advice {

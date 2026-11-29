@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soylic/pgtuner/internal/osinspect"
-	"github.com/soylic/pgtuner/internal/pg"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/internal/osinspect"
+	"github.com/koskenai/pgtuner/internal/pg"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 func runVersion(major, minor int, now time.Time) []pgtuner.Advice {

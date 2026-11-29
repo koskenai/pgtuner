@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // flavorSignals is what DetectFlavor reads from the server. Splitting it out

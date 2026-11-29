@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soylic/pgtuner/internal/pg"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/internal/pg"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // src: https://www.postgresql.org/docs/current/view-pg-replication-slots.html

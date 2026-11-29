@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/soylic/pgtuner/internal/osinspect"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/internal/osinspect"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // docKernelResources is the canonical PostgreSQL reference for OS/kernel tuning.

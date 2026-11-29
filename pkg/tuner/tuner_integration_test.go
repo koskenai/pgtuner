@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
-	"github.com/soylic/pgtuner/pkg/tuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/tuner"
 )
 
 // serverVersionRE matches major.minor. The CI matrix runs PG 14-18, so no single major is pinned.

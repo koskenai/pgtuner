@@ -13,11 +13,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/soylic/pgtuner/internal/checks"
-	"github.com/soylic/pgtuner/internal/pg"
-	"github.com/soylic/pgtuner/internal/report"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
-	"github.com/soylic/pgtuner/pkg/tuner"
+	"github.com/koskenai/pgtuner/internal/checks"
+	"github.com/koskenai/pgtuner/internal/pg"
+	"github.com/koskenai/pgtuner/internal/report"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/tuner"
 )
 
 // version defaults to "dev". The release build sets it with -ldflags "-X main.version=<semver>".

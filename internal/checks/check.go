@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/soylic/pgtuner/internal/osinspect"
-	"github.com/soylic/pgtuner/internal/pg"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/internal/osinspect"
+	"github.com/koskenai/pgtuner/internal/pg"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // Probe is the input a Check needs. OS is never nil (a NoopInspector stands in

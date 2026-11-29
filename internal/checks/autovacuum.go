@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 const docAutovacuumRuntime = "https://www.postgresql.org/docs/current/runtime-config-autovacuum.html"

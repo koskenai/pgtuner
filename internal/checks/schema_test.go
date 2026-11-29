@@ -3,7 +3,7 @@ package checks
 import (
 	"testing"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 func TestCapList_BelowCap(t *testing.T) {

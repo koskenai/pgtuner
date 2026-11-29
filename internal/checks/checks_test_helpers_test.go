@@ -1,6 +1,6 @@
 package checks
 
-import "github.com/soylic/pgtuner/internal/osinspect"
+import "github.com/koskenai/pgtuner/internal/osinspect"
 
 // fakeOS is a test-only Inspector with canned values. Missing sysctl keys return
 // ErrNoOSFacts, as does a zero env, effMem, effCPUs, or empty thp.

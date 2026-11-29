@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/soylic/pgtuner/internal/osinspect"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/internal/osinspect"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // EnvironmentCheck reports the execution environment (bare-metal, VM, container)

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/soylic/pgtuner/internal/osinspect"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/internal/osinspect"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 const docHugePages = "https://www.postgresql.org/docs/current/kernel-resources.html#LINUX-HUGE-PAGES"

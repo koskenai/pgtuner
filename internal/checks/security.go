@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // src: https://www.postgresql.org/docs/current/role-attributes.html

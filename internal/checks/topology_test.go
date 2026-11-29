@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 func TestEvalTopologyUnknownIsSilent(t *testing.T) {

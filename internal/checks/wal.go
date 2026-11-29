@@ -3,7 +3,7 @@ package checks
 import (
 	"context"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // src: https://www.postgresql.org/docs/current/runtime-config-wal.html

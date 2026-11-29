@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // TestDBFailureAdvice checks the Unknown advice for a failed per-database analysis.

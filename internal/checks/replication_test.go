@@ -3,8 +3,8 @@ package checks
 import (
 	"testing"
 
-	"github.com/soylic/pgtuner/internal/pg"
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/internal/pg"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 func TestEvalInactiveSlots_None(t *testing.T) {

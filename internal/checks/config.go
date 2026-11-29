@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 const docPGSettings = "https://www.postgresql.org/docs/current/view-pg-settings.html"

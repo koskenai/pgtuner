@@ -1,4 +1,4 @@
-module github.com/soylic/pgtuner
+module github.com/koskenai/pgtuner
 
 go 1.25.0
 

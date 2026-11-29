@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // ANSI styles. Plain output never contains them.

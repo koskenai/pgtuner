@@ -23,13 +23,13 @@ groups of checks. Then it tells you what to change and why.
 ## Install
 
 Download a binary, `.deb` or `.rpm` from the
-[releases page](https://github.com/soylic/pgtuner/releases). Each release
+[releases page](https://github.com/koskenai/pgtuner/releases). Each release
 includes a `SHA256SUMS` file.
 
 Or build it. You need Go 1.25 or later:
 
 ```bash
-go install github.com/soylic/pgtuner/cmd/pgtuner@latest
+go install github.com/koskenai/pgtuner/cmd/pgtuner@latest
 ```
 
 The database user needs `pg_monitor` membership or equivalent read access.
@@ -343,8 +343,8 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
-	"github.com/soylic/pgtuner/pkg/tuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/tuner"
 )
 
 func main() {
@@ -419,7 +419,7 @@ pgtuner 0.1.0 (commit d096a29, go1.27.2, linux/amd64)
 ```
 
 A build from a checkout, or from an untagged commit, prints `dev`.
-`go install github.com/soylic/pgtuner/cmd/pgtuner@v0.1.0` prints the module
+`go install github.com/koskenai/pgtuner/cmd/pgtuner@v0.1.0` prints the module
 version.
 
 To make a release, push a tag such as `v1.2.3`. The release workflow refuses a

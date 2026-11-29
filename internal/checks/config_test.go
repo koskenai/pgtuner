@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soylic/pgtuner/pkg/pgtuner"
+	"github.com/koskenai/pgtuner/pkg/pgtuner"
 )
 
 // findLevel reports whether any advice in a has the given level.
