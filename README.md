@@ -321,6 +321,15 @@ In the JSON report, a finding can have two more fields. A program can use them t
 }
 ```
 
+The JSON report also has `settings`: each server setting that the checks read, by name. `value` is the value as SHOW prints it, `source` is `pg_settings.source`, and `restart` is true when only a restart applies a new value (context postmaster). A program can read the current value of a setting there when no finding has a change for it.
+
+```json
+"settings": {
+  "shared_buffers": {"value": "3GB", "source": "configuration file", "restart": true},
+  "work_mem": {"value": "4MB", "source": "default", "restart": false}
+}
+```
+
 `cause` is the ID of another finding of the same report whose change also fixes this finding. A finding with a `cause` has no `change`. For example, `io.backend-evictions`, `io.backend-writes-high` and `cache.hit-ratio-low` get the cause `memory.shared-buffers-low` when that finding is in the report.
 
 The suggested size of a cache has two limits:

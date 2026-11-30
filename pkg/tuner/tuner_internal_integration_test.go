@@ -24,7 +24,7 @@ func TestAnalyzeDatabaseConnectFailure(t *testing.T) {
 	ctx := context.Background()
 	const bogusDB = "pgtuner_does_not_exist_db_xyz"
 
-	advice, err := analyzeDatabase(ctx, pg.Options{DSN: dsn}, bogusDB, osinspect.NoopInspector{}, nil, time.Time{}, pg.Role{}, checks.PerDatabase(), nil, nil)
+	advice, err := analyzeDatabase(ctx, pg.Options{DSN: dsn}, bogusDB, osinspect.NoopInspector{}, nil, time.Time{}, pg.Role{}, checks.PerDatabase(), nil, nil, nil)
 	if err == nil {
 		t.Fatalf("expected analyzeDatabase to fail for nonexistent database %q, got advice=%v", bogusDB, advice)
 	}

@@ -132,7 +132,7 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 		advice = cluster.RunAll(ctx, baseProbe)
 
 		for _, db := range dbNames {
-			dbAdvice, err := analyzeDatabase(ctx, opts, db, inspector, host, o.Now, role, perDB, sizes, baseProbe.Window)
+			dbAdvice, err := analyzeDatabase(ctx, opts, db, inspector, host, o.Now, role, perDB, sizes, baseProbe.Window, settings)
 			if err != nil {
 				// Report an Unknown so the other databases still get analyzed.
 				advice = append(advice, dbFailureAdvice(db, err))
@@ -174,6 +174,12 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 	rep.Host = host
 	rep.Sizes = sizes
 	rep.WindowSeconds = int(o.Sample.Round(time.Second) / time.Second)
+	rep.Settings = map[string]pgtuner.Setting{}
+	for _, name := range settings.Read() {
+		v, restart := settings.Show(name)
+		so, _ := settings.Source(name)
+		rep.Settings[name] = pgtuner.Setting{Value: v, Source: so, Restart: restart}
+	}
 	return rep, nil
 }
 
@@ -251,7 +257,7 @@ func dbFailureAdvice(db string, err error) pgtuner.Advice {
 }
 
 // analyzeDatabase runs the per-database registry on one database and tags the advice with its name.
-func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector osinspect.Inspector, host *pgtuner.Host, now time.Time, role pg.Role, perDB checks.Registry, sizes *pgtuner.Sizes, win *checks.Window) ([]pgtuner.Advice, error) {
+func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector osinspect.Inspector, host *pgtuner.Host, now time.Time, role pg.Role, perDB checks.Registry, sizes *pgtuner.Sizes, win *checks.Window, seen *pg.Settings) ([]pgtuner.Advice, error) {
 	dbConn, err := pg.ConnectDB(ctx, opts, db)
 	if err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
@@ -275,6 +281,12 @@ func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector 
 		Window:   win,
 	}
 	advice := perDB.RunAll(ctx, probe)
+	// The report gives the cluster value of each setting that a per-database check read.
+	if seen != nil {
+		for _, name := range dbSettings.Read() {
+			seen.Get(name)
+		}
+	}
 	n, tables := readTables(ctx, dbConn, db)
 	addTables(sizes, db, n, tables)
 	for i := range advice {

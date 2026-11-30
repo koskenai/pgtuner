@@ -34,7 +34,7 @@ func TestSettingsTyped(t *testing.T) {
 
 func TestSettingsSource(t *testing.T) {
 	s := &Settings{raw: map[string]string{"shared_buffers": "16384"},
-		src: map[string]settingSource{"shared_buffers": {"command line", ""}, "max_wal_size": {"configuration file", "/etc/postgresql/postgresql.conf"}}}
+		src: map[string]settingSource{"shared_buffers": {source: "command line", display: "128MB", restart: true}, "max_wal_size": {source: "configuration file", file: "/etc/postgresql/postgresql.conf"}}}
 	if so, f := s.Source("shared_buffers"); so != "command line" || f != "" {
 		t.Fatalf("Source(shared_buffers) = %q, %q", so, f)
 	}
@@ -43,5 +43,21 @@ func TestSettingsSource(t *testing.T) {
 	}
 	if so, f := NewSettings(nil).Source("x"); so != "" || f != "" {
 		t.Fatal("an unknown setting has no source")
+	}
+}
+
+func TestSettingsReadAndShow(t *testing.T) {
+	s := &Settings{raw: map[string]string{"shared_buffers": "16384", "work_mem": "4096"},
+		src: map[string]settingSource{"shared_buffers": {source: "configuration file", display: "128MB", restart: true}}}
+	s.Int("shared_buffers")
+	s.Get("not_a_setting")
+	if got := s.Read(); len(got) != 1 || got[0] != "shared_buffers" {
+		t.Fatalf("Read() = %v, want [shared_buffers]", got)
+	}
+	if v, r := s.Show("shared_buffers"); v != "128MB" || !r {
+		t.Fatalf("Show(shared_buffers) = %q, %v", v, r)
+	}
+	if v, r := s.Show("work_mem"); v != "4096" || r {
+		t.Fatalf("Show(work_mem) = %q, %v", v, r)
 	}
 }

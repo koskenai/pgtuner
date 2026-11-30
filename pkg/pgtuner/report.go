@@ -58,6 +58,9 @@ type Report struct {
 	// WindowSeconds is the length of the sample window of the counter findings. 0 means that
 	// they come from the cumulative counters since the last stats reset.
 	WindowSeconds int `json:"window_seconds"`
+	// Settings holds each server setting that the checks read, by name. A program can read the
+	// current value of a setting here when no finding has a change for it.
+	Settings map[string]Setting `json:"settings,omitempty"`
 }
 
 // ExitCode returns 1 if any advice is Bad-level, else 0.
@@ -151,4 +154,14 @@ func (r *Report) computeGrade() string {
 	default:
 		return "F"
 	}
+}
+
+// Setting is the current state of one server setting.
+type Setting struct {
+	// Value is the value as SHOW prints it, for example "3GB".
+	Value string `json:"value"`
+	// Source is pg_settings.source, for example "default", "configuration file" or "command line".
+	Source string `json:"source,omitempty"`
+	// Restart is true when only a restart of the server applies a new value (context postmaster).
+	Restart bool `json:"restart"`
 }
