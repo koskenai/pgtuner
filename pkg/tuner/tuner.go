@@ -149,6 +149,12 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 	}
 	advice = adaptContainerExposure(advice, host, int(port), pgExposureIDs, "In a container, keep listen_addresses='*': the other containers connect over the network of the container. Do not set it to localhost.")
 	advice, ignored := pgtuner.FilterIgnored(advice, o.Ignore)
+	// A setting change says where the current value comes from.
+	for i := range advice {
+		if c := advice[i].Change; c != nil && c.Kind == pgtuner.FixSetting {
+			c.Source, c.SourceFile = settings.Source(c.Setting)
+		}
+	}
 	// A task names the database of its finding.
 	for i := range advice {
 		if c := advice[i].Change; c != nil && c.Kind == pgtuner.FixTask && c.Params != nil && c.Params["database"] == "" {

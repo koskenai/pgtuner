@@ -9,6 +9,7 @@ pgtuner follows [Semantic Versioning 2.0.0](https://semver.org). The GitHub rele
 - The JSON report has `window_seconds`: the length of the window, 0 without `-sample`.
 - New finding `io.no-activity` (info): too few client-backend block requests in the window to judge.
 - With `-sample`, `cache.no-activity` and `checkpoints.no-activity` also say that the window had too little activity to judge.
+- A `change` of kind `setting` has `source`: the `pg_settings.source` of the current value, such as `default`, `configuration file` or `command line`. It has `sourcefile` when `pg_settings.sourcefile` is set. ALTER SYSTEM cannot change a setting that the command line sets.
 
 ## 1.4.0
 

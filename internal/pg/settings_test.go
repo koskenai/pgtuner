@@ -31,3 +31,17 @@ func TestSettingsTyped(t *testing.T) {
 		t.Fatal("non-numeric should return ok=false for Float")
 	}
 }
+
+func TestSettingsSource(t *testing.T) {
+	s := &Settings{raw: map[string]string{"shared_buffers": "16384"},
+		src: map[string]settingSource{"shared_buffers": {"command line", ""}, "max_wal_size": {"configuration file", "/etc/postgresql/postgresql.conf"}}}
+	if so, f := s.Source("shared_buffers"); so != "command line" || f != "" {
+		t.Fatalf("Source(shared_buffers) = %q, %q", so, f)
+	}
+	if so, f := s.Source("max_wal_size"); so != "configuration file" || f != "/etc/postgresql/postgresql.conf" {
+		t.Fatalf("Source(max_wal_size) = %q, %q", so, f)
+	}
+	if so, f := NewSettings(nil).Source("x"); so != "" || f != "" {
+		t.Fatal("an unknown setting has no source")
+	}
+}

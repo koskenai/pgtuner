@@ -109,6 +109,11 @@ type Fix struct {
 	Recipe    string            `json:"recipe,omitempty"`
 	Params    map[string]string `json:"params,omitempty"`
 	Reason    string            `json:"reason,omitempty"`
+	// Source is pg_settings.source of the current value of a setting, such as "default",
+	// "configuration file" or "command line". SourceFile is pg_settings.sourcefile when it is
+	// set. A setting that the command line sets cannot change with ALTER SYSTEM.
+	Source     string `json:"source,omitempty"`
+	SourceFile string `json:"sourcefile,omitempty"`
 }
 
 // causeLinks maps a finding to the finding whose change fixes it too.

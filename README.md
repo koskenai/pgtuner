@@ -309,13 +309,14 @@ The JSON report gives the window in `window_seconds`. It is `0` without `-sample
 
 In the JSON report, a finding can have two more fields. A program can use them to fix the server.
 
-`change` is the fix of the finding as data. A change of kind `setting` gives the `setting`, its `current` value, the `suggested` value and `restart`. The values use the unit syntax of PostgreSQL, for example `128MB` or `3GB`. They are never a percent. `restart` is true when only a restart of the server applies the new value. Otherwise a reload applies it. A change of kind `task` gives a `recipe` and its `params`, for example `postgres.vacuum_analyze` with the `database` and the `table`. `reason` says why pgtuner suggests the value.
+`change` is the fix of the finding as data. A change of kind `setting` gives the `setting`, its `current` value, the `suggested` value and `restart`. The values use the unit syntax of PostgreSQL, for example `128MB` or `3GB`. They are never a percent. `restart` is true when only a restart of the server applies the new value. Otherwise a reload applies it. A change of kind `task` gives a `recipe` and its `params`, for example `postgres.vacuum_analyze` with the `database` and the `table`. `reason` says why pgtuner suggests the value. `source` is the `pg_settings.source` of the current value, such as `default`, `configuration file` or `command line`, and `sourcefile` is the file when `pg_settings.sourcefile` is set. ALTER SYSTEM cannot change a setting that the command line sets: change the command of the server or of its container.
 
 ```json
 {
   "id": "memory.shared-buffers-low",
   "level": "warn",
   "change": {"kind": "setting", "setting": "shared_buffers", "current": "128MB", "suggested": "3GB", "restart": true,
+    "source": "configuration file", "sourcefile": "/var/lib/postgresql/data/postgresql.conf",
     "reason": "The data of the cluster is 1.6 GiB. 3GB holds it with room to grow, and stays under 25% of the memory budget of the server (86.4 GiB)."}
 }
 ```
