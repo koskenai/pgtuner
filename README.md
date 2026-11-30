@@ -54,7 +54,7 @@ Summary:  9 ok  24 info  0 todo  1 warn  0 bad  0 unknown   Grade: B
 
 That output comes from `pgtuner -min-level warn`. On a terminal the report opens with a colored banner and lists the worst findings first. Findings go in groups by level: Bad, Warn, Todo, Info, OK.
 
-A server in a Docker container, from the Docker host, as root. pgtuner finds the socket of the server inside the container and connects as `POSTGRES_USER`, or `postgres`. The official image trusts the local socket, so no password is necessary:
+A server in a Docker container, from the Docker host, as root. pgtuner finds the socket of the server inside the container and connects as `POSTGRES_USER`, or `postgres`. The official image trusts the local socket, so no password is necessary. When a different user owns the socket, for example `postgres`, pgtuner connects with the user and group of that owner. A server with peer authentication for local connections then accepts the `postgres` user:
 
 ```bash
 pgtuner -container shop-db -os-inspect -all-databases

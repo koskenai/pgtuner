@@ -2,6 +2,10 @@
 
 pgtuner follows [Semantic Versioning 2.0.0](https://semver.org). The GitHub releases have the notes of the earlier versions.
 
+## 1.6.1
+
+- On Linux, when pgtuner runs as root and a different user owns the Unix socket of the server, pgtuner connects with the user and group of that owner, as `sudo -u postgres psql` does. Only the connect call changes user. Before, a server with peer authentication for local connections refused root: `Peer authentication failed for user "postgres"`. This occurred with `-container` for an image that does not trust the local socket.
+
 ## 1.6.0
 
 - The JSON report has `settings`: each server setting that the checks read, by name, with its `value` as SHOW prints it, its `source` from `pg_settings.source`, and `restart` (true for context postmaster). A program can read the current value of a setting there when no finding has a change for it.

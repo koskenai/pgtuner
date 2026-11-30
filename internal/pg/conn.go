@@ -85,8 +85,11 @@ func connectConfig(ctx context.Context, cfg *pgx.ConnConfig, o Options) (*Conn, 
 	peer := 0
 	dial := cfg.DialFunc
 	cfg.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		c, err := dial(ctx, network, addr)
-		if err == nil && network == "unix" {
+		if network != "unix" {
+			return dial(ctx, network, addr)
+		}
+		c, err := dialSocket(ctx, dial, addr)
+		if err == nil {
 			peer = target.PeerPID(c)
 		}
 		return c, err
