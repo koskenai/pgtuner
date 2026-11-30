@@ -57,7 +57,8 @@ func TestWriteJSON(t *testing.T) {
     "ok": 1,
     "warn": 1
   },
-  "grade": "A"
+  "grade": "A",
+  "window_seconds": 0
 }
 `
 	got := buf.String()
