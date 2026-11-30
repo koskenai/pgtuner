@@ -125,16 +125,36 @@ func (MemoryCheck) Run(_ context.Context, p *Probe) []pgtuner.Advice {
 	if hasSB {
 		frac := float64(sharedBufBytes) / float64(total)
 		switch {
-		case frac < sharedBufsLowFrac:
+		case frac < sharedBufsLowFrac && p.DataSize > 0 && uint64(sharedBufBytes) >= p.DataSize*3/2:
+			// The cache already holds the data of the cluster with room to grow, so a larger
+			// value gives nothing.
 			out = append(out, pgtuner.Advice{
+				ID:      "memory.shared-buffers-holds-data",
+				Level:   pgtuner.OK,
+				Section: section,
+				Title:   "shared_buffers holds the data",
+				Message: fmt.Sprintf("shared_buffers=%s is %.1f%% of %s, and the data of the cluster is %s. The cache holds all the data.", mibStr(sharedBufBytes), frac*100, memLabel(), mibStr(int64(p.DataSize))),
+				DocRef:  docMemResource,
+			})
+		case frac < sharedBufsLowFrac:
+			sug := SuggestSharedBuffers(uint64(total), p.DataSize)
+			why := fmt.Sprintf("%s is 25%% of the %s.", PGSize(sug), memLabel())
+			if p.DataSize > 0 && sug < uint64(total)/4 {
+				why = fmt.Sprintf("The data of the cluster is %s. %s holds it with room to grow, and stays under 25%% of the %s.", mibStr(int64(p.DataSize)), PGSize(sug), memLabel())
+			}
+			a := pgtuner.Advice{
 				ID:      "memory.shared-buffers-low",
 				Level:   pgtuner.Warn,
 				Section: section,
 				Title:   "shared_buffers is too low",
-				Message: fmt.Sprintf("shared_buffers=%s is %.1f%% of %s. The recommended starting point is 25%%. A shared_buffers value that is too small forces PostgreSQL to rely entirely on the OS page cache.", mibStr(sharedBufBytes), frac*100, memLabel()),
-				Detail:  "Set shared_buffers to ~25% of available memory and restart PostgreSQL.",
+				Message: fmt.Sprintf("shared_buffers=%s is %.1f%% of %s. A shared_buffers value that is too small forces PostgreSQL to rely entirely on the OS page cache.", mibStr(sharedBufBytes), frac*100, memLabel()),
+				Detail:  fmt.Sprintf("Set shared_buffers to %s and restart PostgreSQL. %s", PGSize(sug), why),
 				DocRef:  docMemResource,
-			})
+			}
+			if sug > uint64(sharedBufBytes) {
+				a.Change = &pgtuner.Fix{Kind: pgtuner.FixSetting, Setting: "shared_buffers", Current: PGSize(uint64(sharedBufBytes)), Suggested: PGSize(sug), Restart: true, Reason: why}
+			}
+			out = append(out, a)
 		case frac > sharedBufsHighFrac:
 			out = append(out, pgtuner.Advice{
 				ID:      "memory.shared-buffers-high",
@@ -161,7 +181,7 @@ func (MemoryCheck) Run(_ context.Context, p *Probe) []pgtuner.Advice {
 	if hasEC {
 		frac := float64(ecBytes) / float64(total)
 		if frac < effectiveCacheLowFrac {
-			out = append(out, pgtuner.Advice{
+			a := pgtuner.Advice{
 				ID:      "memory.effective-cache-size-low",
 				Level:   pgtuner.Info,
 				Section: section,
@@ -169,7 +189,17 @@ func (MemoryCheck) Run(_ context.Context, p *Probe) []pgtuner.Advice {
 				Message: fmt.Sprintf("effective_cache_size=%s is %.1f%% of %s. The recommended value is 50–75%% to accurately reflect OS + PG cache. An underestimate causes the planner to favour sequential scans over index scans.", mibStr(ecBytes), frac*100, memLabel()),
 				Detail:  "Set effective_cache_size to 50–75% of available memory.",
 				DocRef:  docMemResource,
-			})
+			}
+			sb := uint64(sharedBufBytes)
+			if s := SuggestSharedBuffers(uint64(total), p.DataSize); s > sb {
+				sb = s
+			}
+			if sug := SuggestEffectiveCache(uint64(total), p.DataSize, sb); sug > uint64(ecBytes) {
+				a.Detail = fmt.Sprintf("Set effective_cache_size to %s. A reload applies it.", PGSize(sug))
+				a.Change = &pgtuner.Fix{Kind: pgtuner.FixSetting, Setting: "effective_cache_size", Current: PGSize(uint64(ecBytes)), Suggested: PGSize(sug),
+					Reason: "The smaller of 75% of the memory budget and 3 × the data size, and at least shared_buffers."}
+			}
+			out = append(out, a)
 		}
 	}
 
@@ -213,4 +243,56 @@ func mibStr(b int64) string {
 		return fmt.Sprintf("%.1f GiB", mib/1024)
 	}
 	return fmt.Sprintf("%.0f MiB", mib)
+}
+
+const (
+	mib = 1 << 20
+	gib = 1 << 30
+)
+
+// SuggestSharedBuffers gives the suggested shared_buffers in bytes: the smaller of 25% of the
+// memory budget and 1.5 × the data size rounded up to a whole GiB, with a minimum of 256 MB.
+// With an unknown data size (0) it gives 25% of the budget. The result is a whole number of MB.
+func SuggestSharedBuffers(budget, data uint64) uint64 {
+	quarter := budget / 4 / mib * mib
+	if data == 0 {
+		return quarter
+	}
+	want := (data*3/2 + gib - 1) / gib * gib
+	if want < 256*mib {
+		want = 256 * mib
+	}
+	if want < quarter {
+		return want
+	}
+	return quarter
+}
+
+// SuggestEffectiveCache gives the suggested effective_cache_size in bytes: the smaller of 75%
+// of the memory budget and 3 × the data size rounded up to a whole GiB, with a minimum of
+// shared. With an unknown data size (0) it gives 75% of the budget.
+func SuggestEffectiveCache(budget, data, shared uint64) uint64 {
+	v := budget * 3 / 4 / mib * mib
+	if data > 0 {
+		if w := (data*3 + gib - 1) / gib * gib; w < v {
+			v = w
+		}
+	}
+	if v < shared {
+		v = shared
+	}
+	return v
+}
+
+// PGSize writes a size in bytes in the unit syntax of PostgreSQL: "3GB" when it is a whole
+// number of GiB, else "512MB", else "64kB".
+func PGSize(b uint64) string {
+	switch {
+	case b >= gib && b%gib == 0:
+		return fmt.Sprintf("%dGB", b/gib)
+	case b >= mib:
+		return fmt.Sprintf("%dMB", b/mib)
+	default:
+		return fmt.Sprintf("%dkB", b/1024)
+	}
 }

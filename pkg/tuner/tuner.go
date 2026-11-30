@@ -98,10 +98,13 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 	var advice []pgtuner.Advice
 	var dbNames []string
 	sizes := readDBSizes(ctx, conn)
+	if sizes != nil {
+		baseProbe.DataSize = sizes.Total
+	}
+	var db string
+	_ = conn.QueryRow(ctx, "SELECT current_database()").Scan(&db)
 	if !o.AllDatabases {
 		advice = all.RunAll(ctx, baseProbe)
-		var db string
-		_ = conn.QueryRow(ctx, "SELECT current_database()").Scan(&db)
 		n, tables := readTables(ctx, conn, db)
 		addTables(sizes, db, n, tables)
 	} else {
@@ -132,6 +135,16 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 	}
 	advice = adaptContainerExposure(advice, host, int(port), pgExposureIDs, "In a container, keep listen_addresses='*': the other containers connect over the network of the container. Do not set it to localhost.")
 	advice, ignored := pgtuner.FilterIgnored(advice, o.Ignore)
+	// A task names the database of its finding.
+	for i := range advice {
+		if c := advice[i].Change; c != nil && c.Kind == pgtuner.FixTask && c.Params != nil && c.Params["database"] == "" {
+			if advice[i].Database != "" {
+				c.Params["database"] = advice[i].Database
+			} else {
+				c.Params["database"] = db
+			}
+		}
+	}
 
 	rep := pgtuner.NewReport(conn.Version.String(), advice)
 	rep.Topology = &topology

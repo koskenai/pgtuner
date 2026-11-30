@@ -36,10 +36,14 @@ func evalDeadTuples(rows []DeadTupleRow, baseThreshold float64, scaleFactor floa
 	const section = "Autovacuum"
 
 	var offenders []string
+	var worst DeadTupleRow
 	for _, r := range rows {
 		trigger := baseThreshold + scaleFactor*float64(r.LiveTuples)
 		if float64(r.DeadTuples) > trigger {
 			offenders = append(offenders, fmt.Sprintf("%s.%s (%d dead)", r.SchemaName, r.RelName, r.DeadTuples))
+			if r.DeadTuples > worst.DeadTuples {
+				worst = r
+			}
 		}
 	}
 
@@ -63,6 +67,10 @@ func evalDeadTuples(rows []DeadTupleRow, baseThreshold float64, scaleFactor floa
 			len(offenders), baseThreshold, scaleFactor, strings.Join(capped, ", "), suffix),
 		Detail: "Examine pg_stat_activity for transactions that may block autovacuum. You can also run VACUUM manually on the listed tables.",
 		DocRef: docPGStatUserTables,
+		// The task names the table with the most dead rows. pgtuner adds the database.
+		Change: &pgtuner.Fix{Kind: pgtuner.FixTask, Recipe: "postgres.vacuum_analyze",
+			Params: map[string]string{"table": worst.SchemaName + "." + worst.RelName},
+			Reason: fmt.Sprintf("%s.%s has the most dead rows: %d.", worst.SchemaName, worst.RelName, worst.DeadTuples)},
 	}}
 }
 

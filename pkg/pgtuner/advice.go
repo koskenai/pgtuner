@@ -78,6 +78,67 @@ type Advice struct {
 	DocRef  string `json:"doc_ref,omitempty"` // PG docs URL for the threshold
 	// Database is set only for per-database checks under -all-databases.
 	Database string `json:"database,omitempty"`
+	// Change is the fix of the finding as data that a program can apply: a setting with its
+	// current and suggested value, or a maintenance task. It is nil when the finding has no
+	// fix of this kind, and always nil when Cause is set.
+	Change *Fix `json:"change,omitempty"`
+	// Cause is the ID of another finding of the same report whose change also fixes this one.
+	Cause string `json:"cause,omitempty"`
+}
+
+// Kinds of Fix.
+const (
+	FixSetting = "setting"
+	FixTask    = "task"
+)
+
+// Fix is the change that fixes one finding. It shows as "change" in the JSON report.
+//
+// A setting change names a server setting. Current and Suggested use the unit syntax of
+// PostgreSQL, for example "128MB" or "3GB", never a percent or an expression. Restart is true
+// when the new value applies only after a restart of the server; otherwise a reload applies it.
+//
+// A task change names a maintenance task in Recipe, for example "postgres.vacuum_analyze",
+// and its parameters in Params.
+type Fix struct {
+	Kind      string            `json:"kind"`
+	Setting   string            `json:"setting,omitempty"`
+	Current   string            `json:"current,omitempty"`
+	Suggested string            `json:"suggested,omitempty"`
+	Restart   bool              `json:"restart,omitempty"`
+	Recipe    string            `json:"recipe,omitempty"`
+	Params    map[string]string `json:"params,omitempty"`
+	Reason    string            `json:"reason,omitempty"`
+}
+
+// causeLinks maps a finding to the finding whose change fixes it too.
+var causeLinks = map[string]string{
+	"io.backend-evictions":   "memory.shared-buffers-low",
+	"io.backend-writes-high": "memory.shared-buffers-low",
+	"cache.hit-ratio-low":    "memory.shared-buffers-low",
+}
+
+// LinkCauses sets Cause on each finding whose cause finding is in the same list, and removes
+// the Change of that finding. Only findings at level todo, warn or bad get a cause. The
+// order of the list does not change.
+func LinkCauses(advice []Advice) []Advice {
+	present := map[string]bool{}
+	for _, a := range advice {
+		if a.Level == Warn || a.Level == Bad || a.Level == Todo {
+			present[a.ID] = true
+		}
+	}
+	for i := range advice {
+		a := &advice[i]
+		if a.Level != Warn && a.Level != Bad && a.Level != Todo {
+			continue
+		}
+		if c, ok := causeLinks[a.ID]; ok && present[c] {
+			a.Cause = c
+			a.Change = nil
+		}
+	}
+	return advice
 }
 
 // rank maps a Level to its severity for filtering. Unknown ranks above Bad (see WorstLevel).

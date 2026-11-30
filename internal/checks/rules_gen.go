@@ -91,6 +91,7 @@ var generatedRuleIDs = []string{
 	"memory.maintenance-work-mem-no-os-facts",
 	"memory.settings-ok",
 	"memory.shared-buffers-high",
+	"memory.shared-buffers-holds-data",
 	"memory.shared-buffers-low",
 	"memory.shared-buffers-no-os-facts",
 	"memory.shared-buffers-ok",

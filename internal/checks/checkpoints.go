@@ -119,5 +119,16 @@ func (CheckpointsCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 
 	completionTarget, _ := p.Settings.Float("checkpoint_completion_target")
 
-	return evalCheckpoints(timed, requested, completionTarget)
+	out := evalCheckpoints(timed, requested, completionTarget)
+	// pg_settings gives max_wal_size in MB.
+	if mb, ok := p.Settings.Int("max_wal_size"); ok && mb > 0 {
+		for i := range out {
+			if out[i].ID == "checkpoints.requested-too-frequent" {
+				cur, sug := uint64(mb)*mib, uint64(mb)*2*mib
+				out[i].Change = &pgtuner.Fix{Kind: pgtuner.FixSetting, Setting: "max_wal_size", Current: PGSize(cur), Suggested: PGSize(sug),
+					Reason: "Twice the current value lets more WAL build up before a checkpoint, so checkpoints run on schedule. A reload applies it."}
+			}
+		}
+	}
+	return out
 }

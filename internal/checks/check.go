@@ -24,6 +24,9 @@ type Probe struct {
 	Flavor   pgtuner.Flavor
 	// PatroniError is set when -patroni-url was given and the API did not answer as Patroni.
 	PatroniError string
+	// DataSize is the total size of the databases of the cluster in bytes, 0 when unknown.
+	// The memory check limits its suggested cache sizes by it.
+	DataSize uint64
 }
 
 // now returns the fixed Now for deterministic tests, or the wall clock when zero.

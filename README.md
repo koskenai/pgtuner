@@ -290,6 +290,33 @@ grade = A if score >= 90, B if >= 80, C if >= 70, D if >= 60, else F
 
 `-format json` has `server_version`, `advice`, `summary`, `grade`, `topology` and `flavor`, and `ignored` when `-ignore` dropped something. With `-all-databases` it adds `databases`, and each per-database advice has a `database` field.
 
+### Changes and causes
+
+In the JSON report, a finding can have two more fields. A program can use them to fix the server.
+
+`change` is the fix of the finding as data. A change of kind `setting` gives the `setting`, its `current` value, the `suggested` value and `restart`. The values use the unit syntax of PostgreSQL, for example `128MB` or `3GB`. They are never a percent. `restart` is true when only a restart of the server applies the new value. Otherwise a reload applies it. A change of kind `task` gives a `recipe` and its `params`, for example `postgres.vacuum_analyze` with the `database` and the `table`. `reason` says why pgtuner suggests the value.
+
+```json
+{
+  "id": "memory.shared-buffers-low",
+  "level": "warn",
+  "change": {"kind": "setting", "setting": "shared_buffers", "current": "128MB", "suggested": "3GB", "restart": true,
+    "reason": "The data of the cluster is 1.6 GiB. 3GB holds it with room to grow, and stays under 25% of the memory budget of the server (86.4 GiB)."}
+}
+```
+
+`cause` is the ID of another finding of the same report whose change also fixes this finding. A finding with a `cause` has no `change`. For example, `io.backend-evictions`, `io.backend-writes-high` and `cache.hit-ratio-low` get the cause `memory.shared-buffers-low` when that finding is in the report.
+
+The suggested size of a cache has two limits:
+
+| Setting | Suggested value |
+|---|---|
+| `shared_buffers` | The smaller of 25% of the memory budget and 1.5 × the size of the data of the cluster, rounded up to a whole GiB. The minimum is 256MB. |
+| `effective_cache_size` | The smaller of 75% of the memory budget and 3 × the size of the data, rounded up to a whole GiB. The minimum is `shared_buffers`. |
+| `max_wal_size` | Twice the current value, when too many checkpoints are requested. |
+
+When `shared_buffers` is already 1.5 × the size of the data or more, pgtuner gives `memory.shared-buffers-holds-data` at level ok, and not `memory.shared-buffers-low`.
+
 `-format csv` writes one row per advice, with the header `database,section,level,id,title,message,detail,doc_ref`. It has no grade or summary.
 
 `-format markdown` groups advice by section into tables, ready to paste into an issue or pull request.
