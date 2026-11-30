@@ -2,6 +2,11 @@
 
 pgtuner follows [Semantic Versioning 2.0.0](https://semver.org). The GitHub releases have the notes of the earlier versions.
 
+## 1.5.1
+
+- `memory.effective-cache-size-low` uses the same target as its change: the smaller of 75% of the memory budget and 3 × the data, rounded up to a whole GiB, and at least shared_buffers. A value at 90% of the target or more gives no finding. Before, the check used 50% of the memory budget, so it fired again after the suggested value was set.
+- `memory.shared-buffers-low` gives its target and its rule in the message. A value at 90% of the target or more gives `memory.shared-buffers-holds-data` at level ok.
+
 ## 1.5.0
 
 - New flag `-sample <duration>`. pgtuner reads the cumulative counters, waits, reads them again, and judges the difference over the window. This covers the buffer cache and statio hit ratios, `pg_stat_io`, the checkpoints and the temp files. The longest window is 10 minutes. See "Sample window" in the README.

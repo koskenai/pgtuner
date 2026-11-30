@@ -21,10 +21,9 @@ const (
 	sharedBufsHighFrac = 0.40
 )
 
-// effective_cache_size should reflect OS + PG cache combined. Below 50 % of RAM
-// the planner underestimates caching and may choose poor plans.
-// src: https://www.postgresql.org/docs/current/runtime-config-query.html#GUC-EFFECTIVE-CACHE-SIZE
-const effectiveCacheLowFrac = 0.50
+// targetSlack is the part of a suggested size that a current value may miss and still count as
+// set: the suggestions round to whole MB or GiB, and the data grows a little.
+const targetSlack = 0.90
 
 // Above 8 GiB RAM, maintenance_work_mem below 64 MiB slows VACUUM and index builds.
 // The 64 MB default suits small systems. Larger hosts benefit from 256 MiB–1 GiB.
@@ -124,20 +123,32 @@ func (MemoryCheck) Run(_ context.Context, p *Probe) []pgtuner.Advice {
 
 	if hasSB {
 		frac := float64(sharedBufBytes) / float64(total)
+		// The finding and its change use one target, so a server with the suggested value gets
+		// no shared-buffers-low finding.
+		sug := SuggestSharedBuffers(uint64(total), p.DataSize)
+		rule := fmt.Sprintf("the smaller of 25%% of the %s and 1.5 × the data of the cluster, rounded up to a whole GiB, and at least 256MB", memLabel())
+		if p.DataSize == 0 {
+			rule = fmt.Sprintf("25%% of the %s (the size of the data is unknown)", memLabel())
+		}
+		holds := p.DataSize > 0 && uint64(sharedBufBytes) >= p.DataSize*3/2
+		reached := float64(sharedBufBytes) >= targetSlack*float64(sug)
+		holdsMsg := fmt.Sprintf("It reaches the target %s: %s.", PGSize(sug), rule)
+		if !reached {
+			holdsMsg = "It holds 1.5 × the data, so a larger value gives nothing."
+		}
 		switch {
-		case frac < sharedBufsLowFrac && p.DataSize > 0 && uint64(sharedBufBytes) >= p.DataSize*3/2:
-			// The cache already holds the data of the cluster with room to grow, so a larger
+		case frac < sharedBufsLowFrac && (reached || holds):
+			// The value reaches the target, which the size of the data limits, so a larger
 			// value gives nothing.
 			out = append(out, pgtuner.Advice{
 				ID:      "memory.shared-buffers-holds-data",
 				Level:   pgtuner.OK,
 				Section: section,
 				Title:   "shared_buffers holds the data",
-				Message: fmt.Sprintf("shared_buffers=%s is %.1f%% of %s, and the data of the cluster is %s. The cache holds all the data.", mibStr(sharedBufBytes), frac*100, memLabel(), mibStr(int64(p.DataSize))),
+				Message: fmt.Sprintf("shared_buffers=%s is %.1f%% of %s, and the data of the cluster is %s. %s", mibStr(sharedBufBytes), frac*100, memLabel(), mibStr(int64(p.DataSize)), holdsMsg),
 				DocRef:  docMemResource,
 			})
 		case frac < sharedBufsLowFrac:
-			sug := SuggestSharedBuffers(uint64(total), p.DataSize)
 			why := fmt.Sprintf("%s is 25%% of the %s.", PGSize(sug), memLabel())
 			if p.DataSize > 0 && sug < uint64(total)/4 {
 				why = fmt.Sprintf("The data of the cluster is %s. %s holds it with room to grow, and stays under 25%% of the %s.", mibStr(int64(p.DataSize)), PGSize(sug), memLabel())
@@ -147,7 +158,7 @@ func (MemoryCheck) Run(_ context.Context, p *Probe) []pgtuner.Advice {
 				Level:   pgtuner.Warn,
 				Section: section,
 				Title:   "shared_buffers is too low",
-				Message: fmt.Sprintf("shared_buffers=%s is %.1f%% of %s. A shared_buffers value that is too small forces PostgreSQL to rely entirely on the OS page cache.", mibStr(sharedBufBytes), frac*100, memLabel()),
+				Message: fmt.Sprintf("shared_buffers=%s is %.1f%% of %s, below the target %s: %s. A shared_buffers value that is too small forces PostgreSQL to rely entirely on the OS page cache.", mibStr(sharedBufBytes), frac*100, memLabel(), PGSize(sug), rule),
 				Detail:  fmt.Sprintf("Set shared_buffers to %s and restart PostgreSQL. %s", PGSize(sug), why),
 				DocRef:  docMemResource,
 			}
@@ -179,25 +190,31 @@ func (MemoryCheck) Run(_ context.Context, p *Probe) []pgtuner.Advice {
 
 	// src: https://www.postgresql.org/docs/current/runtime-config-query.html#GUC-EFFECTIVE-CACHE-SIZE
 	if hasEC {
-		frac := float64(ecBytes) / float64(total)
-		if frac < effectiveCacheLowFrac {
+		// The finding and its change use one target, so a server with the suggested value gets
+		// no finding.
+		sb := uint64(sharedBufBytes)
+		if s := SuggestSharedBuffers(uint64(total), p.DataSize); s > sb {
+			sb = s
+		}
+		sug := SuggestEffectiveCache(uint64(total), p.DataSize, sb)
+		rule := fmt.Sprintf("the smaller of 75%% of the %s and 3 × the data of the cluster (%s), rounded up to a whole GiB, and at least shared_buffers", memLabel(), mibStr(int64(p.DataSize)))
+		if p.DataSize == 0 {
+			rule = fmt.Sprintf("75%% of the %s (the size of the data is unknown), and at least shared_buffers", memLabel())
+		}
+		if float64(ecBytes) < targetSlack*float64(sug) {
+			frac := float64(ecBytes) / float64(total)
 			a := pgtuner.Advice{
 				ID:      "memory.effective-cache-size-low",
 				Level:   pgtuner.Info,
 				Section: section,
 				Title:   "effective_cache_size may be underestimated",
-				Message: fmt.Sprintf("effective_cache_size=%s is %.1f%% of %s. The recommended value is 50–75%% to accurately reflect OS + PG cache. An underestimate causes the planner to favour sequential scans over index scans.", mibStr(ecBytes), frac*100, memLabel()),
-				Detail:  "Set effective_cache_size to 50–75% of available memory.",
+				Message: fmt.Sprintf("effective_cache_size=%s is %.1f%% of %s, below the target %s: %s. An underestimate causes the planner to favour sequential scans over index scans.", mibStr(ecBytes), frac*100, memLabel(), PGSize(sug), rule),
+				Detail:  fmt.Sprintf("Set effective_cache_size to %s. A reload applies it.", PGSize(sug)),
 				DocRef:  docMemResource,
 			}
-			sb := uint64(sharedBufBytes)
-			if s := SuggestSharedBuffers(uint64(total), p.DataSize); s > sb {
-				sb = s
-			}
-			if sug := SuggestEffectiveCache(uint64(total), p.DataSize, sb); sug > uint64(ecBytes) {
-				a.Detail = fmt.Sprintf("Set effective_cache_size to %s. A reload applies it.", PGSize(sug))
+			if sug > uint64(ecBytes) {
 				a.Change = &pgtuner.Fix{Kind: pgtuner.FixSetting, Setting: "effective_cache_size", Current: PGSize(uint64(ecBytes)), Suggested: PGSize(sug),
-					Reason: "The smaller of 75% of the memory budget and 3 × the data size, and at least shared_buffers."}
+					Reason: "The smaller of 75% of the memory budget and 3 × the data size, rounded up to a whole GiB, and at least shared_buffers."}
 			}
 			out = append(out, a)
 		}

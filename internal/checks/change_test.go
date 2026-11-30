@@ -100,3 +100,81 @@ func TestDeadTuplesTask(t *testing.T) {
 		t.Errorf("task = %+v", *c)
 	}
 }
+
+// parsePGSize reads a size that PGSize wrote.
+func parsePGSize(t *testing.T, v string) uint64 {
+	t.Helper()
+	var n uint64
+	var unit string
+	if _, err := fmt.Sscanf(v, "%d%s", &n, &unit); err != nil {
+		t.Fatalf("parse %q: %v", v, err)
+	}
+	switch unit {
+	case "GB":
+		return n * gib
+	case "MB":
+		return n * mib
+	case "kB":
+		return n * 1024
+	}
+	t.Fatalf("unit of %q", v)
+	return 0
+}
+
+// TestApplyingTheChangeClearsTheFinding applies the suggested value of each setting change and
+// runs the check again. The finding of the change must go away.
+func TestApplyingTheChangeClearsTheFinding(t *testing.T) {
+	cases := []struct {
+		name         string
+		budget, data uint64
+		sb, ec       uint64
+	}{
+		{"prod review: 86.4 GiB budget, 1.6 GiB data", 864 * gib / 10, 16 * gib / 10, 128 * mib, 4 * gib},
+		{"data larger than the budget", 16 * gib, 100 * gib, 128 * mib, 4 * gib},
+		{"unknown data size", 32 * gib, 0, 128 * mib, 4 * gib},
+		{"small data", 64 * gib, 50 * mib, 128 * mib, 128 * mib},
+		{"small host", 2 * gib, 10 * gib, 128 * mib, 512 * mib},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := map[string]string{
+				"shared_buffers":       fmt.Sprint(tc.sb / 8192),
+				"effective_cache_size": fmt.Sprint(tc.ec / 8192),
+				"maintenance_work_mem": fmt.Sprint(kbPerGiB),
+			}
+			run := func() []pgtuner.Advice {
+				p := &Probe{Settings: pg.NewSettings(settings), OS: fakeOSWithRAM(tc.budget), Version: pg.ServerVersion{Major: 17}, DataSize: tc.data}
+				return MemoryCheck{}.Run(context.Background(), p)
+			}
+			fixed := map[string]bool{}
+			for _, a := range run() {
+				if c := a.Change; c != nil && c.Kind == pgtuner.FixSetting {
+					settings[c.Setting] = fmt.Sprint(parsePGSize(t, c.Suggested) / 8192)
+					fixed[a.ID] = true
+				}
+			}
+			for _, a := range run() {
+				if fixed[a.ID] {
+					t.Errorf("%s fires again after its change: %s", a.ID, a.Message)
+				}
+				if a.Change != nil {
+					t.Errorf("%s suggests %s=%s after the changes", a.ID, a.Change.Setting, a.Change.Suggested)
+				}
+			}
+		})
+	}
+}
+
+// TestEffectiveCacheAtTargetIsQuiet is the prod case: effective_cache_size=5GB and
+// shared_buffers=3GB for 1.6 GiB of data give no memory finding at level info or above.
+func TestEffectiveCacheAtTargetIsQuiet(t *testing.T) {
+	p := &Probe{
+		Settings: pg.NewSettings(map[string]string{"shared_buffers": fmt.Sprint(3 * gib / 8192), "effective_cache_size": fmt.Sprint(5 * gib / 8192), "maintenance_work_mem": fmt.Sprint(kbPerGiB)}),
+		OS:       fakeOSWithRAM(864 * gib / 10), Version: pg.ServerVersion{Major: 17}, DataSize: 16 * gib / 10,
+	}
+	for _, a := range (MemoryCheck{}).Run(context.Background(), p) {
+		if a.ID == "memory.effective-cache-size-low" || a.ID == "memory.shared-buffers-low" {
+			t.Fatalf("%s: %s", a.ID, a.Message)
+		}
+	}
+}
