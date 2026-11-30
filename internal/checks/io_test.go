@@ -15,7 +15,7 @@ func TestEvalIOIdle(t *testing.T) {
 		{BackendType: "client backend", Context: "normal", Evictions: 0, Fsyncs: 0, Writes: 0},
 		{BackendType: "client backend", Context: "bulkread", Evictions: 0, Fsyncs: 0, Writes: 0},
 	}
-	got := evalIO(rows)
+	got := evalIO(rows, span{})
 	for _, a := range got {
 		if a.Level == pgtuner.Warn || a.Level == pgtuner.Bad {
 			t.Fatalf("idle system should not produce Warn/Bad, got %v", got)
@@ -28,7 +28,7 @@ func TestEvalIOClientEvictionHighWarn(t *testing.T) {
 	rows := []IORow{
 		{BackendType: "client backend", Context: "normal", Evictions: ioClientEvictionWarnThreshold, Fsyncs: 0, Writes: 0},
 	}
-	got := evalIO(rows)
+	got := evalIO(rows, span{})
 	if !hasLevel(got, pgtuner.Warn) {
 		t.Fatalf("expected Warn for client backend evictions=%d, got %v", ioClientEvictionWarnThreshold, levelsOf(got))
 	}
@@ -39,7 +39,7 @@ func TestEvalIOClientEvictionBelowThreshold(t *testing.T) {
 	rows := []IORow{
 		{BackendType: "client backend", Context: "normal", Evictions: ioClientEvictionWarnThreshold - 1, Fsyncs: 0, Writes: 0},
 	}
-	got := evalIO(rows)
+	got := evalIO(rows, span{})
 	for _, a := range got {
 		if a.Level == pgtuner.Warn {
 			t.Fatalf("evictions below threshold should not trigger Warn, got %v", got)
@@ -52,7 +52,7 @@ func TestEvalIOClientFsyncHighWarn(t *testing.T) {
 	rows := []IORow{
 		{BackendType: "client backend", Context: "normal", Evictions: 0, Fsyncs: ioClientFsyncWarnThreshold, Writes: 0},
 	}
-	got := evalIO(rows)
+	got := evalIO(rows, span{})
 	if !hasLevel(got, pgtuner.Warn) {
 		t.Fatalf("expected Warn for client backend fsyncs=%d, got %v", ioClientFsyncWarnThreshold, levelsOf(got))
 	}
@@ -63,7 +63,7 @@ func TestEvalIOClientFsyncBelowThreshold(t *testing.T) {
 	rows := []IORow{
 		{BackendType: "client backend", Context: "normal", Evictions: 0, Fsyncs: ioClientFsyncWarnThreshold - 1, Writes: 0},
 	}
-	got := evalIO(rows)
+	got := evalIO(rows, span{})
 	for _, a := range got {
 		if a.Level == pgtuner.Warn {
 			t.Fatalf("fsyncs below threshold should not trigger Warn, got %v", got)
@@ -78,7 +78,7 @@ func TestEvalIOBulkreadEvictionsIgnored(t *testing.T) {
 	rows := []IORow{
 		{BackendType: "client backend", Context: "bulkread", Evictions: ioClientEvictionWarnThreshold * 10, Fsyncs: 0, Writes: 0},
 	}
-	got := evalIO(rows)
+	got := evalIO(rows, span{})
 	for _, a := range got {
 		if a.Level == pgtuner.Warn {
 			t.Fatalf("bulkread evictions should not trigger Warn (different buffer ring), got %v", got)
@@ -93,7 +93,7 @@ func TestEvalIONonClientBackendIgnored(t *testing.T) {
 		{BackendType: "background writer", Context: "normal", Evictions: 100000, Fsyncs: 5000, Writes: 0},
 		{BackendType: "checkpointer", Context: "normal", Evictions: 50000, Fsyncs: 10000, Writes: 0},
 	}
-	got := evalIO(rows)
+	got := evalIO(rows, span{})
 	for _, a := range got {
 		if a.Level == pgtuner.Warn {
 			t.Fatalf("bgwriter/checkpointer evictions/fsyncs should not trigger Warn, got %v", got)
@@ -103,7 +103,7 @@ func TestEvalIONonClientBackendIgnored(t *testing.T) {
 
 // TestEvalIOEmptyRows: no rows → no advice (empty system).
 func TestEvalIOEmptyRows(t *testing.T) {
-	got := evalIO(nil)
+	got := evalIO(nil, span{})
 	if len(got) != 0 {
 		t.Fatalf("expected no advice for empty rows, got %v", got)
 	}
@@ -132,7 +132,7 @@ func TestEvalIOClientWriteHighWarn(t *testing.T) {
 	rows := []IORow{
 		{BackendType: "client backend", Context: "normal", Evictions: 0, Fsyncs: 0, Writes: ioClientWriteWarnThreshold},
 	}
-	got := evalIO(rows)
+	got := evalIO(rows, span{})
 	if !hasLevel(got, pgtuner.Warn) {
 		t.Fatalf("expected Warn for client backend writes=%d, got %v", ioClientWriteWarnThreshold, levelsOf(got))
 	}
@@ -143,7 +143,7 @@ func TestEvalIOClientWriteBelowThreshold(t *testing.T) {
 	rows := []IORow{
 		{BackendType: "client backend", Context: "normal", Evictions: 0, Fsyncs: 0, Writes: ioClientWriteWarnThreshold - 1},
 	}
-	got := evalIO(rows)
+	got := evalIO(rows, span{})
 	for _, a := range got {
 		if a.Level == pgtuner.Warn {
 			t.Fatalf("writes below threshold should not trigger Warn, got %v", got)
@@ -157,7 +157,7 @@ func TestEvalIOBulkreadWritesIgnored(t *testing.T) {
 	rows := []IORow{
 		{BackendType: "client backend", Context: "bulkread", Evictions: 0, Fsyncs: 0, Writes: ioClientWriteWarnThreshold * 10},
 	}
-	got := evalIO(rows)
+	got := evalIO(rows, span{})
 	for _, a := range got {
 		if a.Level == pgtuner.Warn {
 			t.Fatalf("bulkread writes should not trigger Warn, got %v", got)

@@ -27,6 +27,11 @@ type Probe struct {
 	// DataSize is the total size of the databases of the cluster in bytes, 0 when unknown.
 	// The memory check limits its suggested cache sizes by it.
 	DataSize uint64
+	// Database is the database of Conn. The counter checks find their start values by it.
+	Database string
+	// Window holds the counters at the start of a -sample window, nil without -sample. The
+	// counter checks then judge the difference over the window.
+	Window *Window
 }
 
 // now returns the fixed Now for deterministic tests, or the wall clock when zero.

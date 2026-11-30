@@ -76,6 +76,7 @@ pgtuner -container shop-db -os-inspect -all-databases
 | `-ignore` | | Drop findings by ID. Comma-separated, `*` allowed, such as `connection.*`. See [Finding IDs](#finding-ids-and-ignoring-findings) |
 | `-fail-on` | `bad` | Exit with code 1 when a finding is at this level or worse: `none`, `info`, `todo`, `warn` or `bad` |
 | `-timeout` | `30s` | Time limit for each query. `0` turns the limit off |
+| `-sample` | `0` | Judge the cumulative counters over a window of this length, such as `60s`, instead of since the last stats reset. See [Sample window](#sample-window). The longest window is `10m` |
 | `-all-databases` | off | Run per-database checks on every connectable, non-template database. Cluster-wide checks run once |
 | `-container` | | Name or ID of a Docker container that runs the server. pgtuner reads the container from the Docker API and connects to the socket of the server inside it. Run it as root on the Docker host |
 | `-container-auth` | off | With `-container`: connect with `POSTGRES_PASSWORD` of the container, or the file of `POSTGRES_PASSWORD_FILE`. The password stays in memory and is not in the report |
@@ -289,6 +290,20 @@ grade = A if score >= 90, B if >= 80, C if >= 70, D if >= 60, else F
 ## Output formats
 
 `-format json` has `server_version`, `advice`, `summary`, `grade`, `topology` and `flavor`, and `ignored` when `-ignore` dropped something. With `-all-databases` it adds `databases`, and each per-database advice has a `database` field.
+
+### Sample window
+
+Some findings come from cumulative counters: the buffer cache hit ratio and the temp files of `pg_stat_database`, the client-backend evictions, writes and fsyncs of `pg_stat_io`, the statio hit ratios, and the timed and requested checkpoints. These counters count from the last stats reset. After a change, such as a larger `shared_buffers`, they still show the history before the change.
+
+Without `-sample`, the message of each of these findings says since when the counters count, for example "since the stats reset on 2026-08-01 (121 days ago)".
+
+With `-sample 60s`, pgtuner reads the counters, waits 60 seconds, reads them again, and judges the difference. The message then says "in the last 1m0s". `-timeout` does not cut the wait, because no query runs during it. Run the sample while the server has its usual load:
+
+- A hit ratio needs at least 1000 block requests in the window. With fewer, pgtuner reports `cache.no-activity` (info).
+- `pg_stat_io` needs at least 1000 client-backend block requests in the window. With fewer, pgtuner reports `io.no-activity` (info).
+- When no checkpoint runs in the window, pgtuner reports `checkpoints.no-activity` (info). Use a window longer than `checkpoint_timeout` to judge the checkpoint rate.
+
+The JSON report gives the window in `window_seconds`. It is `0` without `-sample`.
 
 ### Changes and causes
 

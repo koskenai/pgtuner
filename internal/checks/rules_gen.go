@@ -78,6 +78,7 @@ var generatedRuleIDs = []string{
 	"io.backend-writes-high",
 	"io.load-ok",
 	"io.method-unrecognised-pg18",
+	"io.no-activity",
 	"io.stat-io-iteration-failed",
 	"io.stat-io-query-failed",
 	"io.stat-io-scan-failed",

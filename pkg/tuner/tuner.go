@@ -95,6 +95,9 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 		PatroniError: patroniErr,
 	}
 
+	if o.Sample < 0 || o.Sample > checks.MaxSample {
+		return nil, fmt.Errorf("the sample window is 0 to %s", checks.MaxSample)
+	}
 	var advice []pgtuner.Advice
 	var dbNames []string
 	sizes := readDBSizes(ctx, conn)
@@ -103,6 +106,21 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 	}
 	var db string
 	_ = conn.QueryRow(ctx, "SELECT current_database()").Scan(&db)
+	baseProbe.Database = db
+	if o.AllDatabases {
+		dbNames, err = pg.ListUserDatabases(ctx, conn)
+		if err != nil {
+			return nil, fmt.Errorf("list databases: %w", err)
+		}
+	}
+	if o.Sample > 0 {
+		start := readCounters(ctx, conn, opts, db, dbNames, true)
+		if err := checks.Wait(ctx, o.Sample); err != nil {
+			return nil, fmt.Errorf("sample window: %w", err)
+		}
+		end := readCounters(ctx, conn, opts, db, dbNames, false)
+		baseProbe.Window = &checks.Window{Length: o.Sample, Start: start, End: end}
+	}
 	if !o.AllDatabases {
 		advice = all.RunAll(ctx, baseProbe)
 		n, tables := readTables(ctx, conn, db)
@@ -113,12 +131,8 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 		perDB := checks.PerDatabase().Filter(o.Only, o.Skip)
 		advice = cluster.RunAll(ctx, baseProbe)
 
-		dbNames, err = pg.ListUserDatabases(ctx, conn)
-		if err != nil {
-			return nil, fmt.Errorf("list databases: %w", err)
-		}
 		for _, db := range dbNames {
-			dbAdvice, err := analyzeDatabase(ctx, opts, db, inspector, host, o.Now, role, perDB, sizes)
+			dbAdvice, err := analyzeDatabase(ctx, opts, db, inspector, host, o.Now, role, perDB, sizes, baseProbe.Window)
 			if err != nil {
 				// Report an Unknown so the other databases still get analyzed.
 				advice = append(advice, dbFailureAdvice(db, err))
@@ -153,7 +167,36 @@ func Analyze(ctx context.Context, o pgtuner.Options) (*pgtuner.Report, error) {
 	rep.Databases = dbNames
 	rep.Host = host
 	rep.Sizes = sizes
+	rep.WindowSeconds = int(o.Sample.Round(time.Second) / time.Second)
 	return rep, nil
+}
+
+// readCounters reads the cumulative counters for a sample window: the cluster views once, and
+// the statio views of each analyzed database over its own connection. A new connection reads
+// the catalog, and that I/O must stay out of the window. So at the start (statioFirst) the cluster
+// views come last, and at the end they come first, right after the wait.
+func readCounters(ctx context.Context, conn *pg.Conn, opts pg.Options, db string, dbNames []string, statioFirst bool) *checks.Counters {
+	c := checks.NewCounters()
+	if !statioFirst {
+		c.ReadCluster(ctx, conn)
+	}
+	c.ReadStatio(ctx, conn, db)
+	for _, name := range dbNames {
+		if name == db {
+			continue
+		}
+		dc, err := pg.ConnectDB(ctx, opts, name)
+		if err != nil {
+			// The database then gets the cumulative counters. analyzeDatabase reports the failure.
+			continue
+		}
+		c.ReadStatio(ctx, dc, name)
+		dc.Close(ctx)
+	}
+	if statioFirst {
+		c.ReadCluster(ctx, conn)
+	}
+	return c
 }
 
 // applyPatroni asks the Patroni REST API for the member list. On success it
@@ -202,7 +245,7 @@ func dbFailureAdvice(db string, err error) pgtuner.Advice {
 }
 
 // analyzeDatabase runs the per-database registry on one database and tags the advice with its name.
-func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector osinspect.Inspector, host *pgtuner.Host, now time.Time, role pg.Role, perDB checks.Registry, sizes *pgtuner.Sizes) ([]pgtuner.Advice, error) {
+func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector osinspect.Inspector, host *pgtuner.Host, now time.Time, role pg.Role, perDB checks.Registry, sizes *pgtuner.Sizes, win *checks.Window) ([]pgtuner.Advice, error) {
 	dbConn, err := pg.ConnectDB(ctx, opts, db)
 	if err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
@@ -222,6 +265,8 @@ func analyzeDatabase(ctx context.Context, opts pg.Options, db string, inspector 
 		Host:     host,
 		Now:      now,
 		Role:     role,
+		Database: db,
+		Window:   win,
 	}
 	advice := perDB.RunAll(ctx, probe)
 	n, tables := readTables(ctx, dbConn, db)

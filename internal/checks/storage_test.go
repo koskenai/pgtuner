@@ -8,14 +8,14 @@ import (
 )
 
 func TestEvalTempFilesZero(t *testing.T) {
-	got := evalTempFiles(0, 0)
+	got := evalTempFiles(0, 0, span{})
 	if len(got) != 0 {
 		t.Fatalf("expected no advice for zero temp files, got %v", got)
 	}
 }
 
 func TestEvalTempFilesSmallBytes(t *testing.T) {
-	got := evalTempFiles(5, 100*1024*1024)
+	got := evalTempFiles(5, 100*1024*1024, span{})
 	for _, a := range got {
 		if a.Level == pgtuner.Warn {
 			t.Fatalf("expected no Warn for small temp_bytes, got %v", got)
@@ -24,14 +24,14 @@ func TestEvalTempFilesSmallBytes(t *testing.T) {
 }
 
 func TestEvalTempFilesLarge(t *testing.T) {
-	got := evalTempFiles(10, 2*1024*1024*1024)
+	got := evalTempFiles(10, 2*1024*1024*1024, span{})
 	if len(got) == 0 || got[0].Level != pgtuner.Warn {
 		t.Fatalf("expected Warn for large temp spill, got %v", got)
 	}
 }
 
 func TestEvalTempFilesExactThreshold(t *testing.T) {
-	got := evalTempFiles(1, 1*1024*1024*1024)
+	got := evalTempFiles(1, 1*1024*1024*1024, span{})
 	for _, a := range got {
 		if a.Level == pgtuner.Warn {
 			t.Fatalf("exactly 1 GiB should NOT trigger Warn (threshold is > 1 GiB), got %v", got)

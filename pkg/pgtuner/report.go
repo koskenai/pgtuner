@@ -31,6 +31,10 @@ type Options struct {
 	// ContainerAuth connects with POSTGRES_PASSWORD of the container, or the file of
 	// POSTGRES_PASSWORD_FILE. The password stays in memory. It is not in the report.
 	ContainerAuth bool
+	// Sample is the length of the sample window, 0 to judge the cumulative counters. With a
+	// window, pgtuner reads the counters, waits Sample, reads them again, and judges the
+	// difference. The longest window is 10 minutes.
+	Sample time.Duration
 }
 
 // Report is the result of analyzing a server.
@@ -51,6 +55,9 @@ type Report struct {
 	Flavor   *Flavor   `json:"flavor,omitempty"`
 	// Ignored counts the findings dropped by Options.Ignore.
 	Ignored int `json:"ignored,omitempty"`
+	// WindowSeconds is the length of the sample window of the counter findings. 0 means that
+	// they come from the cumulative counters since the last stats reset.
+	WindowSeconds int `json:"window_seconds"`
 }
 
 // ExitCode returns 1 if any advice is Bad-level, else 0.

@@ -36,17 +36,23 @@ func (CacheCheck) Name() string { return "cache" }
 
 // evalCacheHitRatio turns blks_hit and blks_read from pg_stat_database into advice.
 // src: https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-DATABASE-VIEW
-func evalCacheHitRatio(blksHit, blksRead int64) []pgtuner.Advice {
+func evalCacheHitRatio(blksHit, blksRead int64, sp span) []pgtuner.Advice {
 	const section = "Cache"
 
 	total := blksHit + blksRead
-	if total == 0 {
+	if total == 0 || (sp.Window > 0 && total < windowMinBlocks) {
+		title := "No buffer activity recorded yet"
+		msg := fmt.Sprintf("pg_stat_database shows zero block accesses for the current database %s. This is normal on a freshly started or stats-reset server.", sp.phrase())
+		if sp.Window > 0 {
+			title = "Too little buffer activity in the sample window"
+			msg = fmt.Sprintf("The current database made %d block requests %s. A hit ratio needs at least %d. Run pgtuner with a longer -sample while the database has its usual load.", total, sp.phrase(), windowMinBlocks)
+		}
 		return []pgtuner.Advice{{
 			ID:      "cache.no-activity",
 			Level:   pgtuner.Info,
 			Section: section,
-			Title:   "No buffer activity recorded yet",
-			Message: "pg_stat_database shows zero block accesses for the current database since statistics were last reset. This is normal on a freshly started or stats-reset server.",
+			Title:   title,
+			Message: msg,
 			DocRef:  docPGStatDatabase,
 		}}
 	}
@@ -58,7 +64,7 @@ func evalCacheHitRatio(blksHit, blksRead int64) []pgtuner.Advice {
 			Level:   pgtuner.Warn,
 			Section: section,
 			Title:   "Buffer cache hit ratio is low",
-			Message: fmt.Sprintf("Buffer cache hit ratio is %.2f%% (blks_hit=%d, blks_read=%d). Requests served from disk instead of shared_buffers exceed 1%%. This may indicate that shared_buffers is undersized for the working set, or that the working set is too large to cache.", ratio*100, blksHit, blksRead),
+			Message: fmt.Sprintf("Buffer cache hit ratio is %.2f%% %s (blks_hit=%d, blks_read=%d). Requests served from disk instead of shared_buffers exceed 1%%. This may indicate that shared_buffers is undersized for the working set, or that the working set is too large to cache.", ratio*100, sp.phrase(), blksHit, blksRead),
 			Detail:  "Consider increasing shared_buffers (commonly 25–40% of RAM for a dedicated PG host). Or review query access patterns to reduce the effective working set.",
 			DocRef:  docPGStatDatabase,
 		}}
@@ -70,7 +76,7 @@ func evalCacheHitRatio(blksHit, blksRead int64) []pgtuner.Advice {
 // pg_statio_user_indexes. The inputs are pointers because SUM is NULL when no
 // user indexes exist, which yields no advice.
 // src: https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STATIO-ALL-INDEXES-VIEW
-func evalIndexHitRatio(idxHit, idxRead *int64) []pgtuner.Advice {
+func evalIndexHitRatio(idxHit, idxRead *int64, sp span) []pgtuner.Advice {
 	const section = "Cache"
 
 	if idxHit == nil || idxRead == nil {
@@ -78,7 +84,7 @@ func evalIndexHitRatio(idxHit, idxRead *int64) []pgtuner.Advice {
 	}
 
 	total := *idxHit + *idxRead
-	if total == 0 {
+	if total == 0 || (sp.Window > 0 && total < windowMinBlocks) {
 		// Indexes exist but nothing accessed them since the stats reset.
 		return nil
 	}
@@ -90,7 +96,7 @@ func evalIndexHitRatio(idxHit, idxRead *int64) []pgtuner.Advice {
 			Level:   pgtuner.Info,
 			Section: section,
 			Title:   "Index block cache hit ratio is low",
-			Message: fmt.Sprintf("Index-block cache hit ratio is %.2f%% (idx_blks_hit=%d, idx_blks_read=%d). Disk serves more than 5%% of index-page requests. Frequently used index pages may not stay in shared_buffers.", ratio*100, *idxHit, *idxRead),
+			Message: fmt.Sprintf("Index-block cache hit ratio is %.2f%% %s (idx_blks_hit=%d, idx_blks_read=%d). Disk serves more than 5%% of index-page requests. Frequently used index pages may not stay in shared_buffers.", ratio*100, sp.phrase(), *idxHit, *idxRead),
 			Detail:  "Increasing shared_buffers allows more index pages to stay in cache. Consider also checking pg_stat_user_indexes to see which indexes have heavy access.",
 			DocRef:  docPGStatioUserIndexes,
 		}}
@@ -102,7 +108,7 @@ func evalIndexHitRatio(idxHit, idxRead *int64) []pgtuner.Advice {
 // pg_statio_user_tables. The inputs are pointers because SUM is NULL when no
 // user tables exist, which yields no advice.
 // src: https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STATIO-ALL-TABLES-VIEW
-func evalTableHitRatio(heapHit, heapRead *int64) []pgtuner.Advice {
+func evalTableHitRatio(heapHit, heapRead *int64, sp span) []pgtuner.Advice {
 	const section = "Cache"
 
 	if heapHit == nil || heapRead == nil {
@@ -110,7 +116,7 @@ func evalTableHitRatio(heapHit, heapRead *int64) []pgtuner.Advice {
 	}
 
 	total := *heapHit + *heapRead
-	if total == 0 {
+	if total == 0 || (sp.Window > 0 && total < windowMinBlocks) {
 		// Tables exist but nothing accessed them since the stats reset.
 		return nil
 	}
@@ -122,7 +128,7 @@ func evalTableHitRatio(heapHit, heapRead *int64) []pgtuner.Advice {
 			Level:   pgtuner.Info,
 			Section: section,
 			Title:   "Table block cache hit ratio is low",
-			Message: fmt.Sprintf("Table cache hit ratio is %.2f%% (heap_blks_hit=%d, heap_blks_read=%d). Disk serves more than 5%% of table-page requests. Frequently accessed tables may not stay in shared_buffers.", ratio*100, *heapHit, *heapRead),
+			Message: fmt.Sprintf("Table cache hit ratio is %.2f%% %s (heap_blks_hit=%d, heap_blks_read=%d). Disk serves more than 5%% of table-page requests. Frequently accessed tables may not stay in shared_buffers.", ratio*100, sp.phrase(), *heapHit, *heapRead),
 			Detail:  "Increasing shared_buffers allows more table pages to stay in cache. Consider also checking pg_statio_user_tables to see which tables have heavy access.",
 			DocRef:  docPGStatioUserTables,
 		}}
@@ -139,9 +145,11 @@ func (CacheCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 
 	// blks_hit: requests served from shared_buffers. blks_read: requests that needed a physical read.
 	// src: https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-DATABASE-VIEW
-	const bufSQL = "SELECT blks_hit, blks_read FROM pg_stat_database WHERE datname = current_database()"
+	const bufSQL = "SELECT current_database(), blks_hit, blks_read, stats_reset FROM pg_stat_database WHERE datname = current_database()"
+	var db string
 	var blksHit, blksRead int64
-	if err := p.Conn.QueryRow(ctx, bufSQL).Scan(&blksHit, &blksRead); err != nil {
+	sp := span{Now: p.now()}
+	if err := p.Conn.QueryRow(ctx, bufSQL).Scan(&db, &blksHit, &blksRead, &sp.Reset); err != nil {
 		out = append(out, pgtuner.Advice{
 			ID:      "cache.hit-ratio-query-failed",
 			Level:   pgtuner.Unknown,
@@ -150,7 +158,17 @@ func (CacheCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 			Message: fmt.Sprintf("Could not query pg_stat_database for buffer-cache statistics: %v", err),
 		})
 	} else {
-		out = append(out, evalCacheHitRatio(blksHit, blksRead)...)
+		if d, ok := p.Window.dbDelta(db); ok {
+			sp.Window = p.Window.Length
+			blksHit, blksRead = d.BlksHit, d.BlksRead
+		}
+		out = append(out, evalCacheHitRatio(blksHit, blksRead, sp)...)
+	}
+	win, sampled := p.Window.dbDelta(db)
+	statioSpan := sp
+	statioSpan.Window = 0
+	if sampled && win.HasStatio {
+		statioSpan.Window = p.Window.Length
 	}
 
 	// SUM returns NULL when no user indexes exist, hence the pointers.
@@ -166,7 +184,10 @@ func (CacheCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 			Message: fmt.Sprintf("Could not query pg_statio_user_indexes for index-cache statistics: %v", err),
 		})
 	} else {
-		out = append(out, evalIndexHitRatio(idxHit, idxRead)...)
+		if statioSpan.Window > 0 {
+			idxHit, idxRead = win.IdxHit, win.IdxRead
+		}
+		out = append(out, evalIndexHitRatio(idxHit, idxRead, statioSpan)...)
 	}
 
 	// SUM returns NULL when no user tables exist, hence the pointers.
@@ -182,7 +203,10 @@ func (CacheCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 			Message: fmt.Sprintf("Could not query pg_statio_user_tables for table-cache statistics: %v", err),
 		})
 	} else {
-		out = append(out, evalTableHitRatio(heapHit, heapRead)...)
+		if statioSpan.Window > 0 {
+			heapHit, heapRead = win.HeapHit, win.HeapRead
+		}
+		out = append(out, evalTableHitRatio(heapHit, heapRead, statioSpan)...)
 	}
 
 	if len(out) == 0 {
@@ -191,7 +215,7 @@ func (CacheCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 			Level:   pgtuner.OK,
 			Section: section,
 			Title:   "Cache hit ratios look healthy",
-			Message: fmt.Sprintf("Buffer cache hit ratio is ≥%.0f%%, index-block hit ratio is ≥%.0f%%, and table-block hit ratio is ≥%.0f%% (or no activity to measure). No cache-pressure concerns detected.", cacheHitRatioWarnThreshold*100, indexHitRatioInfoThreshold*100, tableHitRatioInfoThreshold*100),
+			Message: fmt.Sprintf("Buffer cache hit ratio is ≥%.0f%%, index-block hit ratio is ≥%.0f%%, and table-block hit ratio is ≥%.0f%% %s (or no activity to measure). No cache-pressure concerns detected.", cacheHitRatioWarnThreshold*100, indexHitRatioInfoThreshold*100, tableHitRatioInfoThreshold*100, sp.phrase()),
 			DocRef:  docPGStatDatabase,
 		})
 	}

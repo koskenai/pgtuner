@@ -2,6 +2,14 @@
 
 pgtuner follows [Semantic Versioning 2.0.0](https://semver.org). The GitHub releases have the notes of the earlier versions.
 
+## 1.5.0
+
+- New flag `-sample <duration>`. pgtuner reads the cumulative counters, waits, reads them again, and judges the difference over the window. This covers the buffer cache and statio hit ratios, `pg_stat_io`, the checkpoints and the temp files. The longest window is 10 minutes. See "Sample window" in the README.
+- Without `-sample`, the messages of these findings say since when the counters count, for example "since the stats reset on 2026-08-01 (121 days ago)".
+- The JSON report has `window_seconds`: the length of the window, 0 without `-sample`.
+- New finding `io.no-activity` (info): too few client-backend block requests in the window to judge.
+- With `-sample`, `cache.no-activity` and `checkpoints.no-activity` also say that the window had too little activity to judge.
+
 ## 1.4.0
 
 - A finding of the JSON report can have a `change`: a setting with its current and suggested value, or a maintenance task. See "Changes and causes" in the README.

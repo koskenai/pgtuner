@@ -56,6 +56,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	ignore := fs.String("ignore", "", "drop findings by ID (comma-separated, * allowed, see -list-rules). Ignored findings do not count in the summary or the grade")
 	failOn := fs.String("fail-on", "bad", "exit with code 1 when a finding is at this level or worse: none, info, todo, warn, or bad")
 	timeout := fs.Duration("timeout", pg.DefaultStatementTimeout, "time limit for each query. 0 turns the limit off")
+	sample := fs.Duration("sample", 0, "judge the cumulative counters (cache hit ratio, pg_stat_io, checkpoints, temp files) over a window of this length, such as 60s, instead of since the last stats reset. pgtuner reads the counters, waits, and reads them again. 0 turns it off. The longest window is 10m")
 	patroniURL := fs.String("patroni-url", "", "Patroni REST API, such as http://pg1:8008. Gives the member list and a certain match")
 	showIDs := fs.Bool("ids", false, "show each finding's ID in terminal output, for -ignore")
 	diff := fs.Bool("diff", false, "compare two JSON reports: pgtuner -diff old.json new.json")
@@ -114,6 +115,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "pgtuner: -timeout: must not be negative")
 		return 2
 	}
+	if *sample < 0 || *sample > checks.MaxSample {
+		fmt.Fprintf(stderr, "pgtuner: -sample: must be 0 to %s\n", checks.MaxSample)
+		return 2
+	}
 
 	outFormat := strings.ToLower(*format)
 	switch outFormat {
@@ -169,6 +174,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		Ignore:           splitList(*ignore),
 		StatementTimeout: statementTimeout,
 		PatroniURL:       *patroniURL,
+		Sample:           *sample,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "pgtuner: %v\n", err)

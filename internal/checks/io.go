@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/koskenai/pgtuner/internal/pg"
 	"github.com/koskenai/pgtuner/pkg/pgtuner"
@@ -36,6 +37,8 @@ type IORow struct {
 	Evictions   int64
 	Fsyncs      int64
 	Writes      int64
+	Hits        int64
+	Reads       int64
 }
 
 // IOCheck evaluates I/O pressure using pg_stat_io (PG16+).
@@ -46,9 +49,9 @@ func (IOCheck) Name() string { return "io" }
 // evalIO takes pre-filtered client-backend rows. It uses only the 'normal' context,
 // where evictions and writes indicate shared_buffers pressure and fsyncs indicate checkpoint lag.
 // src: https://www.postgresql.org/docs/16/monitoring-stats.html#MONITORING-PG-STAT-IO-VIEW
-func evalIO(rows []IORow) []pgtuner.Advice {
+func evalIO(rows []IORow, sp span) []pgtuner.Advice {
 	const section = "I/O"
-	var totalEvictions, totalFsyncs, totalWrites int64
+	var totalEvictions, totalFsyncs, totalWrites, totalBlocks int64
 	for _, r := range rows {
 		// bulkread and bulkwrite use separate buffer rings and are expected to evict.
 		// Vacuum uses its own buffer strategy.
@@ -56,10 +59,21 @@ func evalIO(rows []IORow) []pgtuner.Advice {
 			totalEvictions += r.Evictions
 			totalFsyncs += r.Fsyncs
 			totalWrites += r.Writes
+			totalBlocks += r.Hits + r.Reads + r.Writes
 		}
 	}
 
 	var out []pgtuner.Advice
+	if sp.Window > 0 && totalBlocks < windowMinBlocks {
+		return []pgtuner.Advice{{
+			ID:      "io.no-activity",
+			Level:   pgtuner.Info,
+			Section: section,
+			Title:   "Too little client I/O in the sample window",
+			Message: fmt.Sprintf("Client backends made %d block requests %s. Pressure on shared_buffers needs at least %d to judge. Run pgtuner with a longer -sample while the server has its usual load.", totalBlocks, sp.phrase(), windowMinBlocks),
+			DocRef:  docPGStatIO,
+		}}
+	}
 
 	// Client-backend evictions mean bgwriter is not cleaning pages proactively.
 	// src: https://www.postgresql.org/docs/16/monitoring-stats.html#MONITORING-PG-STAT-IO-VIEW
@@ -69,7 +83,7 @@ func evalIO(rows []IORow) []pgtuner.Advice {
 			Level:   pgtuner.Warn,
 			Section: section,
 			Title:   "Client backends are evicting shared buffers",
-			Message: fmt.Sprintf("pg_stat_io shows that client backends performed %d evictions in the 'normal' context. In a well-tuned cluster, the background writer cleans pages proactively, so client sessions never need to evict. A high eviction count indicates shared_buffers pressure or an under-configured bgwriter.", totalEvictions),
+			Message: fmt.Sprintf("pg_stat_io shows that client backends performed %d evictions in the 'normal' context %s. In a well-tuned cluster, the background writer cleans pages proactively, so client sessions never need to evict. A high eviction count indicates shared_buffers pressure or an under-configured bgwriter.", totalEvictions, sp.phrase()),
 			Detail:  "Consider increasing shared_buffers, raising bgwriter_lru_maxpages, or lowering bgwriter_delay. These changes let the background writer keep up with the write rate.",
 			DocRef:  docPGStatIO,
 		})
@@ -83,7 +97,7 @@ func evalIO(rows []IORow) []pgtuner.Advice {
 			Level:   pgtuner.Warn,
 			Section: section,
 			Title:   "Client backends are performing fsyncs",
-			Message: fmt.Sprintf("pg_stat_io shows that client backends performed %d fsyncs. Fsyncs from client backends indicate that the checkpointer or WAL writer cannot flush dirty data fast enough. Foreground sessions then flush it directly, which increases query latency.", totalFsyncs),
+			Message: fmt.Sprintf("pg_stat_io shows that client backends performed %d fsyncs %s. Fsyncs from client backends indicate that the checkpointer or WAL writer cannot flush dirty data fast enough. Foreground sessions then flush it directly, which increases query latency.", totalFsyncs, sp.phrase()),
 			Detail:  "Reduce checkpoint interval pressure by raising max_wal_size or lowering checkpoint_completion_target from the default. Review I/O subsystem throughput and consider dedicated WAL storage.",
 			DocRef:  docPGStatIO,
 		})
@@ -97,7 +111,7 @@ func evalIO(rows []IORow) []pgtuner.Advice {
 			Level:   pgtuner.Warn,
 			Section: section,
 			Title:   "Client backends are writing buffers at a high rate",
-			Message: fmt.Sprintf("pg_stat_io shows that client backends performed %d writes in the 'normal' context. High write counts from client backends indicate shared_buffers pressure. Foreground sessions write dirty data to the kernel page cache instead of the background writer absorbing that work.", totalWrites),
+			Message: fmt.Sprintf("pg_stat_io shows that client backends performed %d writes in the 'normal' context %s. High write counts from client backends indicate shared_buffers pressure. Foreground sessions write dirty data to the kernel page cache instead of the background writer absorbing that work.", totalWrites, sp.phrase()),
 			Detail:  "Consider increasing shared_buffers, raising bgwriter_lru_maxpages, or lowering bgwriter_delay. Also review max_wal_size and checkpoint_completion_target if checkpoint writes contribute.",
 			DocRef:  docPGStatIO,
 		})
@@ -125,7 +139,7 @@ func (IOCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 
 	// Other backend types (bgwriter, checkpointer, walwriter) evict and fsync by design.
 	const sql = `SELECT backend_type, context,
-		COALESCE(evictions, 0), COALESCE(fsyncs, 0), COALESCE(writes, 0)
+		COALESCE(evictions, 0), COALESCE(fsyncs, 0), COALESCE(writes, 0), COALESCE(hits, 0), COALESCE(reads, 0), stats_reset
 		FROM pg_stat_io
 		WHERE backend_type = 'client backend'`
 
@@ -142,9 +156,11 @@ func (IOCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 	defer dbRows.Close()
 
 	var rows []IORow
+	sp := span{Now: p.now()}
 	for dbRows.Next() {
 		var r IORow
-		if err := dbRows.Scan(&r.BackendType, &r.Context, &r.Evictions, &r.Fsyncs, &r.Writes); err != nil {
+		var reset *time.Time
+		if err := dbRows.Scan(&r.BackendType, &r.Context, &r.Evictions, &r.Fsyncs, &r.Writes, &r.Hits, &r.Reads, &reset); err != nil {
 			return []pgtuner.Advice{{
 				ID:      "io.stat-io-scan-failed",
 				Level:   pgtuner.Unknown,
@@ -152,6 +168,9 @@ func (IOCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 				Title:   "pg_stat_io scan failed",
 				Message: fmt.Sprintf("Could not scan pg_stat_io row: %v", err),
 			}}
+		}
+		if reset != nil && (sp.Reset == nil || reset.After(*sp.Reset)) {
+			sp.Reset = reset
 		}
 		rows = append(rows, r)
 	}
@@ -165,7 +184,11 @@ func (IOCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 		}}
 	}
 
-	out := evalIO(rows)
+	if d := p.Window.ioDelta(); d != nil {
+		rows = []IORow{{BackendType: "client backend", Context: "normal", Evictions: d.Evictions, Fsyncs: d.Fsyncs, Writes: d.Writes, Hits: d.Hits, Reads: d.Reads}}
+		sp.Window = p.Window.Length
+	}
+	out := evalIO(rows, sp)
 
 	// PG18 added asynchronous I/O.
 	// src: https://www.postgresql.org/docs/18/runtime-config-resource.html#GUC-IO-METHOD
@@ -179,7 +202,7 @@ func (IOCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 			Level:   pgtuner.OK,
 			Section: section,
 			Title:   "I/O load looks healthy",
-			Message: "pg_stat_io shows no evidence of excessive client-backend evictions or fsyncs. The background writer and checkpointer appear to handle I/O work as expected.",
+			Message: fmt.Sprintf("pg_stat_io shows no evidence of excessive client-backend evictions or fsyncs %s. The background writer and checkpointer appear to handle I/O work as expected.", sp.phrase()),
 			DocRef:  docPGStatIO,
 		})
 	}

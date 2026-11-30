@@ -42,7 +42,7 @@ type StorageCheck struct{ databaseScoped }
 func (StorageCheck) Name() string { return "storage" }
 
 // evalTempFiles returns temp-file advice from pre-fetched pg_stat_database counters.
-func evalTempFiles(tempFiles, tempBytes int64) []pgtuner.Advice {
+func evalTempFiles(tempFiles, tempBytes int64, sp span) []pgtuner.Advice {
 	const section = "Storage"
 	// Require both a nonzero count and significant bytes. One tiny temp file is not a problem.
 	if tempFiles > 0 && tempBytes > tempFileSizeWarnThreshold {
@@ -51,7 +51,7 @@ func evalTempFiles(tempFiles, tempBytes int64) []pgtuner.Advice {
 			Level:   pgtuner.Warn,
 			Section: section,
 			Title:   "Queries are spilling to temp files",
-			Message: fmt.Sprintf("pg_stat_database reports %d temp file(s) totalling %.1f GiB for the current database. Query sorts and hash operations that exceed work_mem spill to disk. This increases latency.", tempFiles, float64(tempBytes)/float64(1<<30)),
+			Message: fmt.Sprintf("pg_stat_database reports %d temp file(s) totalling %.1f GiB for the current database %s. Query sorts and hash operations that exceed work_mem spill to disk. This increases latency.", tempFiles, float64(tempBytes)/float64(1<<30), sp.phrase()),
 			Detail:  "Raise work_mem for sessions or queries that perform large sorts or joins. Alternatively, find and optimize the queries responsible. Check pg_stat_statements for queries with high temp_blks_written.",
 			DocRef:  docTempFiles,
 		}}
@@ -149,9 +149,11 @@ func (StorageCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 
 	var out []pgtuner.Advice
 
-	const tempSQL = "SELECT temp_files, temp_bytes FROM pg_stat_database WHERE datname = current_database()"
+	const tempSQL = "SELECT current_database(), temp_files, temp_bytes, stats_reset FROM pg_stat_database WHERE datname = current_database()"
+	var db string
 	var tempFiles, tempBytes int64
-	if err := p.Conn.QueryRow(ctx, tempSQL).Scan(&tempFiles, &tempBytes); err != nil {
+	sp := span{Now: p.now()}
+	if err := p.Conn.QueryRow(ctx, tempSQL).Scan(&db, &tempFiles, &tempBytes, &sp.Reset); err != nil {
 		out = append(out, pgtuner.Advice{
 			ID:      "storage.temp-files-query-failed",
 			Level:   pgtuner.Unknown,
@@ -160,7 +162,11 @@ func (StorageCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 			Message: fmt.Sprintf("Could not query pg_stat_database for temp-file statistics: %v", err),
 		})
 	} else {
-		out = append(out, evalTempFiles(tempFiles, tempBytes)...)
+		if d, ok := p.Window.dbDelta(db); ok {
+			tempFiles, tempBytes = d.TempFiles, d.TempBytes
+			sp.Window = p.Window.Length
+		}
+		out = append(out, evalTempFiles(tempFiles, tempBytes, sp)...)
 	}
 
 	if len(out) == 0 {
@@ -169,7 +175,7 @@ func (StorageCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 			Level:   pgtuner.OK,
 			Section: section,
 			Title:   "Temp-file usage looks healthy",
-			Message: "No significant temp-file spills detected for this database. Query sorts and hash operations stay within work_mem.",
+			Message: fmt.Sprintf("No significant temp-file spills detected for this database %s. Query sorts and hash operations stay within work_mem.", sp.phrase()),
 			DocRef:  docTempFiles,
 		})
 	}

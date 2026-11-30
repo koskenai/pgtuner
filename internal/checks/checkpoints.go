@@ -41,20 +41,34 @@ func checkpointQuery(v pg.ServerVersion) string {
 	return "SELECT checkpoints_timed, checkpoints_req FROM pg_stat_bgwriter"
 }
 
+// checkpointResetQuery returns the SQL for the last reset of the checkpoint counters.
+func checkpointResetQuery(v pg.ServerVersion) string {
+	if v.AtLeast(17, 0) {
+		return "SELECT stats_reset FROM pg_stat_checkpointer"
+	}
+	return "SELECT stats_reset FROM pg_stat_bgwriter"
+}
+
 // evalCheckpoints turns checkpoint counters and checkpoint_completion_target into advice.
-func evalCheckpoints(timed, requested int64, completionTarget float64) []pgtuner.Advice {
+func evalCheckpoints(timed, requested int64, completionTarget float64, sp span) []pgtuner.Advice {
 	const section = "Checkpoints"
 	var out []pgtuner.Advice
 
 	total := timed + requested
 
 	if total == 0 {
+		title := "No checkpoint activity recorded yet"
+		msg := fmt.Sprintf("The server recorded no checkpoints %s. This is normal on a freshly started or stats-reset server.", sp.phrase())
+		if sp.Window > 0 {
+			title = "No checkpoint in the sample window"
+			msg = fmt.Sprintf("No checkpoint ran %s. The window is too short to judge the checkpoint rate. Use a -sample longer than checkpoint_timeout to judge it.", sp.phrase())
+		}
 		out = append(out, pgtuner.Advice{
 			ID:      "checkpoints.no-activity",
 			Level:   pgtuner.Info,
 			Section: section,
-			Title:   "No checkpoint activity recorded yet",
-			Message: "The server recorded no checkpoints since statistics were last reset. This is normal on a freshly started or stats-reset server.",
+			Title:   title,
+			Message: msg,
 			DocRef:  docCheckpointStats,
 		})
 	} else {
@@ -65,7 +79,7 @@ func evalCheckpoints(timed, requested int64, completionTarget float64) []pgtuner
 				Level:   pgtuner.Warn,
 				Section: section,
 				Title:   "Too many requested checkpoints",
-				Message: fmt.Sprintf("%.0f%% of checkpoints are requested by backends (requested=%d, timed=%d, total=%d). Requested checkpoints occur when WAL fills max_wal_size before the scheduled interval. This causes write spikes.", ratio*100, requested, timed, total),
+				Message: fmt.Sprintf("%.0f%% of checkpoints %s are requested by backends (requested=%d, timed=%d, total=%d). Requested checkpoints occur when WAL fills max_wal_size before the scheduled interval. This causes write spikes.", ratio*100, sp.phrase(), requested, timed, total),
 				Detail:  "Raise max_wal_size to let checkpoints run on schedule. Consider also raising checkpoint_timeout if write volume justifies it.",
 				DocRef:  docCheckpointStats,
 			})
@@ -92,7 +106,7 @@ func evalCheckpoints(timed, requested int64, completionTarget float64) []pgtuner
 			Level:   pgtuner.OK,
 			Section: section,
 			Title:   "Checkpoint configuration looks healthy",
-			Message: fmt.Sprintf("Requested-checkpoint ratio is within normal range (requested=%d, timed=%d) and checkpoint_completion_target=%.2f is adequate.", requested, timed, completionTarget),
+			Message: fmt.Sprintf("Requested-checkpoint ratio %s is within normal range (requested=%d, timed=%d) and checkpoint_completion_target=%.2f is adequate.", sp.phrase(), requested, timed, completionTarget),
 			DocRef:  docCheckpointStats,
 		})
 	}
@@ -119,7 +133,13 @@ func (CheckpointsCheck) Run(ctx context.Context, p *Probe) []pgtuner.Advice {
 
 	completionTarget, _ := p.Settings.Float("checkpoint_completion_target")
 
-	out := evalCheckpoints(timed, requested, completionTarget)
+	sp := span{Now: p.now()}
+	_ = p.Conn.QueryRow(ctx, checkpointResetQuery(p.Version)).Scan(&sp.Reset)
+	if d := p.Window.ckptDelta(); d != nil {
+		timed, requested = d.Timed, d.Requested
+		sp.Window = p.Window.Length
+	}
+	out := evalCheckpoints(timed, requested, completionTarget, sp)
 	// pg_settings gives max_wal_size in MB.
 	if mb, ok := p.Settings.Int("max_wal_size"); ok && mb > 0 {
 		for i := range out {
